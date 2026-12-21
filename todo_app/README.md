@@ -4,5 +4,5 @@ A web server that prints its port on startup. Set the port with the `PORT` envir
 
 ## Run
 
-    kubectl create deployment todo-app-dep --image=villeh8/todo-app:1.2
+    kubectl apply -f manifests/deployment.yaml
     kubectl logs -f deployment/todo-app-dep
