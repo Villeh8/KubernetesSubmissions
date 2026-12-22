@@ -9,6 +9,6 @@ Two containers in one pod share an `emptyDir` volume.
 
     kubectl apply -f manifests/
 
-Then open http://localhost:8081/ (the Ingress is shared with ping-pong).
+Then open http://localhost:8081/status (the Ingress is shared with ping-pong).
 
 Logs: `kubectl logs deployment/log-output-dep -c writer`

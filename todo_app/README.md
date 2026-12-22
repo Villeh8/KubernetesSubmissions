@@ -1,9 +1,13 @@
 # Todo app
 
-A web server that prints its port on startup. Set the port with the `PORT` environment variable (default 3000).
+Shows a random picture from Lorem Picsum. The picture is cached on a persistent volume and replaced after 10 minutes.
 
 ## Run
 
+Needs the volume from ../persistentvolumes and the Ingress setup from the earlier exercises.
+
     kubectl apply -f manifests/
 
-Then open http://localhost:8081 (the cluster needs `-p 8081:80@loadbalancer`)
+Then open http://localhost:8081
+
+Testing a crash (enabled by `ENABLE_SHUTDOWN` in the deployment): `curl -X POST localhost:8081/shutdown`

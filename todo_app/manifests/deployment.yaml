@@ -12,9 +12,18 @@ spec:
       labels:
         app: todo-app
     spec:
+      volumes:
+        - name: shared-data
+          persistentVolumeClaim:
+            claimName: shared-claim
       containers:
         - name: todo-app
-          image: villeh8/todo-app:1.5
+          image: villeh8/todo-app:1.12
           env:
             - name: PORT
               value: "3000"
+            - name: ENABLE_SHUTDOWN
+              value: "true"
+          volumeMounts:
+            - name: shared-data
+              mountPath: /usr/src/app/shared
