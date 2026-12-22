@@ -3,7 +3,7 @@ const fs = require('node:fs')
 
 const PORT = process.env.PORT || 3000
 const LOG_FILE = process.env.LOG_FILE || '/usr/src/app/files/log.txt'
-const PINGPONG_FILE = process.env.PINGPONG_FILE || '/usr/src/app/shared/pingpong.txt'
+const PING_PONG_URL = process.env.PING_PONG_URL || 'http://ping-pong-svc:2345/pings'
 
 const readIfExists = async (file) => {
   try {
@@ -13,6 +13,23 @@ const readIfExists = async (file) => {
       return null
     }
     throw err
+  }
+}
+
+const getPongs = async () => {
+  try {
+    const response = await fetch(PING_PONG_URL, { signal: AbortSignal.timeout(3000) })
+    if (!response.ok) {
+      throw new Error(`status ${response.status}`)
+    }
+    const pongs = Number.parseInt(await response.text(), 10)
+    if (Number.isNaN(pongs)) {
+      throw new Error('the response is not a number')
+    }
+    return pongs
+  } catch (err) {
+    console.error(`Could not get the pongs from ${PING_PONG_URL}: ${err.message}`)
+    return 'unavailable'
   }
 }
 
@@ -32,14 +49,14 @@ const server = http.createServer(async (req, res) => {
     }
 
     const lastLine = log.split('\n').filter(Boolean).at(-1) ?? 'No log lines yet'
-    const pongs = Number.parseInt((await readIfExists(PINGPONG_FILE)) ?? '', 10)
+    const pongs = await getPongs()
 
     res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8' })
-    res.end(`${lastLine}\nPing / Pongs: ${Number.isNaN(pongs) ? 0 : pongs}\n`)
+    res.end(`${lastLine}\nPing / Pongs: ${pongs}\n`)
   } catch (err) {
     console.error(err)
     res.writeHead(500, { 'Content-Type': 'text/plain; charset=utf-8' })
-    res.end('Could not read the files\n')
+    res.end('Could not read the log file\n')
   }
 })
 
