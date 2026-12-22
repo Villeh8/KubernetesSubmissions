@@ -18,7 +18,7 @@ spec:
             claimName: shared-claim
       containers:
         - name: todo-app
-          image: villeh8/todo-app:1.13
+          image: villeh8/todo-app:2.2
           env:
             - name: PORT
               value: "3000"

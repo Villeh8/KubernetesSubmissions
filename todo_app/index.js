@@ -12,18 +12,6 @@ const IMAGE_FILE = path.join(IMAGE_DIR, 'image.jpg')
 
 const MAX_TODO_LENGTH = 140
 
-const todos = [
-  'Learn Kubernetes basics',
-  'Deploy the application to the cluster',
-  'Configure persistent volumes',
-]
-
-const escapeHtml = (text) =>
-  text
-    .replaceAll('&', '&amp;')
-    .replaceAll('<', '&lt;')
-    .replaceAll('>', '&gt;')
-    .replaceAll('"', '&quot;')
 
 const renderPage = () => `<!DOCTYPE html>
 <html lang="en">
@@ -34,13 +22,14 @@ const renderPage = () => `<!DOCTYPE html>
     <style>
       body { font-family: sans-serif; max-width: 600px; margin: 2rem auto; padding: 0 1rem; text-align: center; color: #333; }
       img { width: 220px; height: 220px; object-fit: cover; border-radius: 12px; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2); }
-      form { display: flex; justify-content: center; gap: 0.75rem; margin: 2rem 0; }
+      form { display: flex; justify-content: center; gap: 0.75rem; margin: 2rem 0 0.5rem; }
       input { flex: 1; max-width: 400px; padding: 0.7rem; font-size: 1rem; border: 2px solid #ccc; border-radius: 4px; }
       input:focus { outline: none; border-color: #4caf50; }
       button { padding: 0.7rem 1.4rem; font-size: 1rem; color: #fff; background: #4caf50; border: none; border-radius: 4px; cursor: pointer; }
       button:hover { background: #43a047; }
+      #message { color: #c62828; min-height: 1.2rem; margin: 0 0 1rem; }
       ul { list-style: none; padding: 0; text-align: left; }
-      li { padding: 1rem; margin-bottom: 0.75rem; background: #fafafa; border-left: 4px solid #4caf50; border-radius: 4px; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.15); }
+      li { padding: 1rem; margin-bottom: 0.75rem; background: #fafafa; border-left: 4px solid #4caf50; border-radius: 4px; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.15); overflow-wrap: anywhere; }
     </style>
   </head>
   <body>
@@ -50,14 +39,53 @@ const renderPage = () => `<!DOCTYPE html>
       <input type="text" name="todo" maxlength="${MAX_TODO_LENGTH}" placeholder="Enter a new todo (max ${MAX_TODO_LENGTH} characters)" autocomplete="off" required>
       <button type="submit">Send</button>
     </form>
+    <p id="message"></p>
     <h2>Todos</h2>
-    <ul>
-      ${todos.map((todo) => `<li>${escapeHtml(todo)}</li>`).join('\n      ')}
-    </ul>
+    <ul id="todo-list"></ul>
     <script>
-      // The todo is not sent anywhere yet
-      document.getElementById('todo-form').addEventListener('submit', (event) => {
+      const form = document.getElementById('todo-form')
+      const input = form.elements.todo
+      const list = document.getElementById('todo-list')
+      const message = document.getElementById('message')
+
+      const render = (todos) => {
+        list.replaceChildren(...todos.map((todo) => {
+          const item = document.createElement('li')
+          item.textContent = todo.text
+          return item
+        }))
+      }
+
+      const loadTodos = async () => {
+        const response = await fetch('/todos')
+        if (!response.ok) {
+          throw new Error('The server answered with status ' + response.status)
+        }
+        render(await response.json())
+      }
+
+      form.addEventListener('submit', async (event) => {
         event.preventDefault()
+        message.textContent = ''
+        try {
+          const response = await fetch('/todos', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ text: input.value }),
+          })
+          if (!response.ok) {
+            const body = await response.json().catch(() => ({}))
+            throw new Error(body.error || 'The server answered with status ' + response.status)
+          }
+          input.value = ''
+          await loadTodos()
+        } catch (err) {
+          message.textContent = 'Could not create the todo: ' + err.message
+        }
+      })
+
+      loadTodos().catch((err) => {
+        message.textContent = 'Could not load the todos: ' + err.message
       })
     </script>
   </body>

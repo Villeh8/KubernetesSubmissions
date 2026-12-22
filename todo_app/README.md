@@ -2,7 +2,7 @@
 
 Shows a random picture from Lorem Picsum. The picture is cached on a persistent volume and replaced after 10 minutes.
 
-The page has an input field (max 140 characters), a Send button that does not send anything yet, and a list of hardcoded todos.
+The page loads the todos from `/todos` and creates new ones there (max 140 characters). The requests are routed by the Ingress to the todo-backend service, see ../todo_backend.
 
 ## Run
 
