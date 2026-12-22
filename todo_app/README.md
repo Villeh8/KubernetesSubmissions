@@ -5,4 +5,4 @@ A web server that prints its port on startup. Set the port with the `PORT` envir
 ## Run
 
     kubectl apply -f manifests/deployment.yaml
-    kubectl logs -f deployment/todo-app-dep
+    kubectl port-forward deployment/todo-app-dep 3003:3000
