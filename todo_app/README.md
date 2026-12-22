@@ -4,5 +4,5 @@ A web server that prints its port on startup. Set the port with the `PORT` envir
 
 ## Run
 
-    kubectl apply -f manifests/deployment.yaml
-    kubectl port-forward deployment/todo-app-dep 3003:3000
+    k3d cluster create --port 8082:30080@agent:0 -p 8081:80@loadbalancer --agents 2
+    kubectl apply -f manifests/
