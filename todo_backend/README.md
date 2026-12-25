@@ -36,3 +36,7 @@ All settings are environment variables, and the app stops at startup if one is m
 The Ingress sends `/todos` to this service. The page of the todo app calls it.
 
 Runs in the namespace `exercises` (or `project` for todo_app and todo_backend). Create the namespaces first: `kubectl apply -f ../namespaces/`.
+
+## Logging
+
+Every request is written to stdout as one JSON line with `method`, `path`, `status` and `durationMs`. For `POST /todos` the line also tells what happened to the todo: `msg` is `todo created`, `todo rejected` (with `reason`) or `todo not saved` (database problem), together with `todoLength` and `todoText`. Text from outside is cut to `LOG_MAX_TEXT_LENGTH` characters in the log. Todos longer than `MAX_TODO_LENGTH` (140) are refused with status 400.

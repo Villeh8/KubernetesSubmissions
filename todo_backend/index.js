@@ -10,7 +10,6 @@ const readText = (name) => {
   }
   return value
 }
-
 const readSecret = (name) => {
   const value = process.env[name] ?? ''
   if (!value) {
@@ -31,6 +30,7 @@ const readPositiveInt = (name) => {
 const PORT = readPositiveInt('PORT')
 const MAX_TODO_LENGTH = readPositiveInt('MAX_TODO_LENGTH')
 const MAX_BODY_BYTES = readPositiveInt('MAX_BODY_BYTES')
+const LOG_MAX_TEXT_LENGTH = readPositiveInt('LOG_MAX_TEXT_LENGTH')
 const POSTGRES_HOST = readText('POSTGRES_HOST')
 const POSTGRES_PORT = readPositiveInt('POSTGRES_PORT')
 const POSTGRES_DB = readText('POSTGRES_DB')
@@ -45,6 +45,12 @@ if (problems.length > 0) {
   process.exit(1)
 }
 
+const log = (level, fields) => {
+  console.log(JSON.stringify({ time: new Date().toISOString(), level, ...fields }))
+}
+
+const clip = (value) => (value.length > LOG_MAX_TEXT_LENGTH ? `${value.slice(0, LOG_MAX_TEXT_LENGTH)}…` : value)
+
 const pool = new Pool({
   host: POSTGRES_HOST,
   port: POSTGRES_PORT,
@@ -54,7 +60,7 @@ const pool = new Pool({
   connectionTimeoutMillis: DB_CONNECT_TIMEOUT_MS,
 })
 
-pool.on('error', (err) => console.error(`Database connection error: ${err.message}`))
+pool.on('error', (err) => log('error', { msg: 'database connection error', error: err.message }))
 
 const httpError = (status, message) => Object.assign(new Error(message), { status })
 
@@ -70,9 +76,9 @@ const waitForDatabase = async () => {
     try {
       await pool.query('CREATE TABLE IF NOT EXISTS todos (id integer GENERATED ALWAYS AS IDENTITY PRIMARY KEY, text text NOT NULL)')
       databaseReady = true
-      console.log('The database is ready')
+      log('info', { msg: 'the database is ready' })
     } catch (err) {
-      console.error(`The database is not ready yet: ${err.message}`)
+      log('warn', { msg: 'the database is not ready yet', error: err.message })
       await new Promise((resolve) => setTimeout(resolve, DB_RETRY_DELAY_MS))
     }
   }
@@ -86,7 +92,7 @@ const query = async (text, params) => {
   try {
     return await pool.query(text, params)
   } catch (err) {
-    console.error(`The database query failed: ${err.message}`)
+    log('error', { msg: 'the database query failed', error: err.message })
     if (err.code === '42P01') {
       databaseReady = false
       waitForDatabase()
@@ -125,17 +131,25 @@ const getTodos = async () => {
   return rows
 }
 
-const createTodo = async (req) => {
+const createTodo = async (req, info) => {
   const body = await readBody(req)
 
   let data
   try {
     data = JSON.parse(body)
   } catch {
+    info.body = clip(body)
     throw httpError(400, 'The body must be valid JSON')
   }
 
   const text = typeof data?.text === 'string' ? data.text.trim() : ''
+  if (typeof data?.text === 'string') {
+    info.todoLength = text.length
+    info.todoText = clip(text)
+  } else {
+    info.body = clip(body)
+  }
+
   if (!text) {
     throw httpError(400, 'The todo text is required')
   }
@@ -146,37 +160,58 @@ const createTodo = async (req) => {
     throw httpError(400, 'The todo text contains an invalid character')
   }
 
+  info.msg = 'todo not saved'
   const { rows } = await query('INSERT INTO todos (text) VALUES ($1) RETURNING id, text', [text])
   return rows[0]
 }
 
 const server = http.createServer(async (req, res) => {
+  const started = process.hrtime.bigint()
+  const info = {}
+
+  res.on('finish', () => {
+    const level = res.statusCode >= 500 ? 'error' : res.statusCode >= 400 ? 'warn' : 'info'
+    log(level, {
+      msg: 'request',
+      method: req.method,
+      path: clip(req.url),
+      status: res.statusCode,
+      durationMs: Math.round(Number(process.hrtime.bigint() - started) / 1e5) / 10,
+      ...info,
+    })
+  })
+
   try {
     if (req.url === '/todos' && req.method === 'GET') {
       sendJson(res, 200, await getTodos())
     } else if (req.url === '/todos' && req.method === 'POST') {
-      sendJson(res, 201, await createTodo(req))
+      info.msg = 'todo rejected'
+      const todo = await createTodo(req, info)
+      info.msg = 'todo created'
+      info.todoId = todo.id
+      sendJson(res, 201, todo)
     } else {
       sendJson(res, 404, { error: 'Not found' })
     }
   } catch (err) {
     if (err.status) {
+      info.reason = err.message
       sendJson(res, err.status, { error: err.message })
     } else {
-      console.error(err)
+      log('error', { msg: 'unexpected error', error: err.stack })
       sendJson(res, 500, { error: 'Internal server error' })
     }
   }
 })
 
 server.listen(PORT, () => {
-  console.log(`Server started in port ${PORT}`)
+  log('info', { msg: 'server started', port: PORT })
 })
 
 waitForDatabase()
 
 const shutdown = () => {
-  console.log('Shutting down')
+  log('info', { msg: 'shutting down' })
   server.close(() => {
     pool.end().finally(() => process.exit(0))
   })

@@ -27,3 +27,4 @@
 - [2.7.](https://github.com/villeh8/KubernetesSubmissions/tree/2.7/ping_pong)
 - [2.8.](https://github.com/villeh8/KubernetesSubmissions/tree/2.8/todo_backend)
 - [2.9.](https://github.com/villeh8/KubernetesSubmissions/tree/2.9/todo_cronjob)
+- [2.10.](https://github.com/villeh8/KubernetesSubmissions/tree/2.10/todo_backend)
