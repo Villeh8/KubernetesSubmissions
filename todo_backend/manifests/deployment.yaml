@@ -15,7 +15,10 @@ spec:
     spec:
       containers:
         - name: todo-backend
-          image: villeh8/todo-backend:2.2
+          image: villeh8/todo-backend:2.6
+          envFrom:
+            - configMapRef:
+                name: todo-backend-config
           env:
             - name: PORT
               value: "3000"

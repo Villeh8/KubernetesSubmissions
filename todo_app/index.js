@@ -2,15 +2,44 @@ const http = require('node:http')
 const fs = require('node:fs')
 const path = require('node:path')
 
-const PORT = process.env.PORT || 3000
-const IMAGE_DIR = process.env.IMAGE_DIR || '/usr/src/app/shared'
-const IMAGE_URL = process.env.IMAGE_URL || 'https://picsum.photos/1200'
-const CACHE_MS = Number(process.env.CACHE_SECONDS || 600) * 1000
+
+const problems = []
+
+const readText = (name) => {
+  const value = (process.env[name] ?? '').trim()
+  if (!value) {
+    problems.push(`${name} is not set`)
+  }
+  return value
+}
+
+const readPositiveInt = (name) => {
+  const text = readText(name)
+  const value = Number(text)
+  if (text && !(Number.isInteger(value) && value > 0)) {
+    problems.push(`${name} must be a positive whole number, but it is "${text}"`)
+  }
+  return value
+}
+
+const PORT = readPositiveInt('PORT')
+const IMAGE_DIR = readText('IMAGE_DIR')
+const IMAGE_URL = readText('IMAGE_URL')
+const CACHE_MS = readPositiveInt('CACHE_SECONDS') * 1000
+const BACKEND_URL = readText('BACKEND_URL')
+const MAX_TODO_LENGTH = readPositiveInt('MAX_TODO_LENGTH')
 const ENABLE_SHUTDOWN = process.env.ENABLE_SHUTDOWN === 'true'
+
+if (problems.length > 0) {
+  console.error('The app cannot start, the configuration is not valid:')
+  problems.forEach((problem) => console.error(`  - ${problem}`))
+  process.exit(1)
+}
 
 const IMAGE_FILE = path.join(IMAGE_DIR, 'image.jpg')
 
-const MAX_TODO_LENGTH = 140
+const escapeAttribute = (text) =>
+  text.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
 
 
 const renderPage = () => `<!DOCTYPE html>
@@ -32,7 +61,7 @@ const renderPage = () => `<!DOCTYPE html>
       li { padding: 1rem; margin-bottom: 0.75rem; background: #fafafa; border-left: 4px solid #4caf50; border-radius: 4px; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.15); overflow-wrap: anywhere; }
     </style>
   </head>
-  <body>
+  <body data-backend-url="${escapeAttribute(BACKEND_URL)}">
     <h1>Todo App</h1>
     <img src="/image.jpg" alt="Random picture from Lorem Picsum">
     <form id="todo-form">
@@ -43,6 +72,7 @@ const renderPage = () => `<!DOCTYPE html>
     <h2>Todos</h2>
     <ul id="todo-list"></ul>
     <script>
+      const backendUrl = document.body.dataset.backendUrl
       const form = document.getElementById('todo-form')
       const input = form.elements.todo
       const list = document.getElementById('todo-list')
@@ -57,7 +87,7 @@ const renderPage = () => `<!DOCTYPE html>
       }
 
       const loadTodos = async () => {
-        const response = await fetch('/todos')
+        const response = await fetch(backendUrl)
         if (!response.ok) {
           throw new Error('The server answered with status ' + response.status)
         }
@@ -68,7 +98,7 @@ const renderPage = () => `<!DOCTYPE html>
         event.preventDefault()
         message.textContent = ''
         try {
-          const response = await fetch('/todos', {
+          const response = await fetch(backendUrl, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ text: input.value }),
@@ -129,6 +159,7 @@ const refreshImage = () => {
   }
   return refreshing
 }
+
 
 const getImage = async () => {
   const stats = await statOrNull(IMAGE_FILE)

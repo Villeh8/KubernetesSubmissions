@@ -5,6 +5,16 @@
 
 The todos are kept in memory for now, so they are lost when the pod restarts.
 
+## Configuration
+
+All settings are environment variables, and the app stops at startup if one is missing.
+
+| Variable | Defined in | Meaning |
+| --- | --- | --- |
+| `PORT` | deployment | Port the server listens on (matches the Service `targetPort`) |
+| `MAX_TODO_LENGTH` | ConfigMap `todo-backend-config` | Longest allowed todo text |
+| `MAX_BODY_BYTES` | ConfigMap `todo-backend-config` | Largest accepted request body |
+
 ## Run
 
     kubectl apply -f manifests/

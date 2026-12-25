@@ -1,8 +1,28 @@
 const http = require('node:http')
 
-const PORT = process.env.PORT || 3000
-const MAX_TODO_LENGTH = 140
-const MAX_BODY_BYTES = 10 * 1024
+
+const problems = []
+
+const readPositiveInt = (name) => {
+  const text = (process.env[name] ?? '').trim()
+  const value = Number(text)
+  if (!text) {
+    problems.push(`${name} is not set`)
+  } else if (!(Number.isInteger(value) && value > 0)) {
+    problems.push(`${name} must be a positive whole number, but it is "${text}"`)
+  }
+  return value
+}
+
+const PORT = readPositiveInt('PORT')
+const MAX_TODO_LENGTH = readPositiveInt('MAX_TODO_LENGTH')
+const MAX_BODY_BYTES = readPositiveInt('MAX_BODY_BYTES')
+
+if (problems.length > 0) {
+  console.error('The app cannot start, the configuration is not valid:')
+  problems.forEach((problem) => console.error(`  - ${problem}`))
+  process.exit(1)
+}
 
 const todos = [
   { id: 1, text: 'Learn Kubernetes basics' },
