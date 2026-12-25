@@ -15,7 +15,16 @@ spec:
     spec:
       containers:
         - name: ping-pong
-          image: villeh8/ping-pong:2.1
+          image: villeh8/ping-pong:2.7
+          envFrom:
+            - configMapRef:
+                name: postgres-config
+            - secretRef:
+                name: postgres-secret
           env:
             - name: PORT
               value: "3000"
+            - name: POSTGRES_HOST
+              value: postgres-svc
+            - name: POSTGRES_PORT
+              value: "5432"
