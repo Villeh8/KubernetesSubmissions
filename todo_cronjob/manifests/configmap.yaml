@@ -1,0 +1,11 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  namespace: project
+  name: todo-cronjob-config
+data:
+  RANDOM_ARTICLE_URL: https://en.wikipedia.org/wiki/Special:Random
+  BACKEND_URL: http://todo-backend-svc:2345/todos
+  REQUEST_TIMEOUT_SECONDS: "10"
+  MAX_ATTEMPTS: "5"
+  USER_AGENT: "todo-cronjob/1.0 (course exercise, creates one todo per hour)"
