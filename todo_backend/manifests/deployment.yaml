@@ -15,10 +15,18 @@ spec:
     spec:
       containers:
         - name: todo-backend
-          image: villeh8/todo-backend:2.6
+          image: villeh8/todo-backend:2.8
           envFrom:
             - configMapRef:
                 name: todo-backend-config
+            - configMapRef:
+                name: todo-db-config
+            - secretRef:
+                name: todo-db-secret
           env:
             - name: PORT
               value: "3000"
+            - name: POSTGRES_HOST
+              value: todo-db-svc
+            - name: POSTGRES_PORT
+              value: "5432"

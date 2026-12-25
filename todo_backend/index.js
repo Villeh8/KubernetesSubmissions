@@ -1,14 +1,28 @@
 const http = require('node:http')
-
+const { Pool } = require('pg')
 
 const problems = []
 
-const readPositiveInt = (name) => {
-  const text = (process.env[name] ?? '').trim()
-  const value = Number(text)
-  if (!text) {
+const readText = (name) => {
+  const value = (process.env[name] ?? '').trim()
+  if (!value) {
     problems.push(`${name} is not set`)
-  } else if (!(Number.isInteger(value) && value > 0)) {
+  }
+  return value
+}
+
+const readSecret = (name) => {
+  const value = process.env[name] ?? ''
+  if (!value) {
+    problems.push(`${name} is not set`)
+  }
+  return value
+}
+
+const readPositiveInt = (name) => {
+  const text = readText(name)
+  const value = Number(text)
+  if (text && !(Number.isInteger(value) && value > 0)) {
     problems.push(`${name} must be a positive whole number, but it is "${text}"`)
   }
   return value
@@ -17,6 +31,13 @@ const readPositiveInt = (name) => {
 const PORT = readPositiveInt('PORT')
 const MAX_TODO_LENGTH = readPositiveInt('MAX_TODO_LENGTH')
 const MAX_BODY_BYTES = readPositiveInt('MAX_BODY_BYTES')
+const POSTGRES_HOST = readText('POSTGRES_HOST')
+const POSTGRES_PORT = readPositiveInt('POSTGRES_PORT')
+const POSTGRES_DB = readText('POSTGRES_DB')
+const POSTGRES_USER = readText('POSTGRES_USER')
+const POSTGRES_PASSWORD = readSecret('POSTGRES_PASSWORD')
+const DB_CONNECT_TIMEOUT_MS = readPositiveInt('DB_CONNECT_TIMEOUT_SECONDS') * 1000
+const DB_RETRY_DELAY_MS = readPositiveInt('DB_RETRY_SECONDS') * 1000
 
 if (problems.length > 0) {
   console.error('The app cannot start, the configuration is not valid:')
@@ -24,14 +45,55 @@ if (problems.length > 0) {
   process.exit(1)
 }
 
-const todos = [
-  { id: 1, text: 'Learn Kubernetes basics' },
-  { id: 2, text: 'Deploy the application to the cluster' },
-  { id: 3, text: 'Configure persistent volumes' },
-]
-let nextId = todos.length + 1
+const pool = new Pool({
+  host: POSTGRES_HOST,
+  port: POSTGRES_PORT,
+  database: POSTGRES_DB,
+  user: POSTGRES_USER,
+  password: POSTGRES_PASSWORD,
+  connectionTimeoutMillis: DB_CONNECT_TIMEOUT_MS,
+})
+
+pool.on('error', (err) => console.error(`Database connection error: ${err.message}`))
 
 const httpError = (status, message) => Object.assign(new Error(message), { status })
+
+let databaseReady = false
+let waiting = false
+
+const waitForDatabase = async () => {
+  if (waiting) {
+    return
+  }
+  waiting = true
+  while (!databaseReady) {
+    try {
+      await pool.query('CREATE TABLE IF NOT EXISTS todos (id integer GENERATED ALWAYS AS IDENTITY PRIMARY KEY, text text NOT NULL)')
+      databaseReady = true
+      console.log('The database is ready')
+    } catch (err) {
+      console.error(`The database is not ready yet: ${err.message}`)
+      await new Promise((resolve) => setTimeout(resolve, DB_RETRY_DELAY_MS))
+    }
+  }
+  waiting = false
+}
+
+const query = async (text, params) => {
+  if (!databaseReady) {
+    throw httpError(503, 'The database is not ready yet')
+  }
+  try {
+    return await pool.query(text, params)
+  } catch (err) {
+    console.error(`The database query failed: ${err.message}`)
+    if (err.code === '42P01') {
+      databaseReady = false
+      waitForDatabase()
+    }
+    throw httpError(503, 'The database is not available')
+  }
+}
 
 const sendJson = (res, status, body) => {
   res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8' })
@@ -58,6 +120,11 @@ const readBody = (req) =>
     req.on('error', reject)
   })
 
+const getTodos = async () => {
+  const { rows } = await query('SELECT id, text FROM todos ORDER BY id')
+  return rows
+}
+
 const createTodo = async (req) => {
   const body = await readBody(req)
 
@@ -75,17 +142,18 @@ const createTodo = async (req) => {
   if (text.length > MAX_TODO_LENGTH) {
     throw httpError(400, `The todo can be at most ${MAX_TODO_LENGTH} characters long`)
   }
+  if (text.includes('\u0000')) {
+    throw httpError(400, 'The todo text contains an invalid character')
+  }
 
-  const todo = { id: nextId, text }
-  nextId += 1
-  todos.push(todo)
-  return todo
+  const { rows } = await query('INSERT INTO todos (text) VALUES ($1) RETURNING id, text', [text])
+  return rows[0]
 }
 
 const server = http.createServer(async (req, res) => {
   try {
     if (req.url === '/todos' && req.method === 'GET') {
-      sendJson(res, 200, todos)
+      sendJson(res, 200, await getTodos())
     } else if (req.url === '/todos' && req.method === 'POST') {
       sendJson(res, 201, await createTodo(req))
     } else {
@@ -104,3 +172,14 @@ const server = http.createServer(async (req, res) => {
 server.listen(PORT, () => {
   console.log(`Server started in port ${PORT}`)
 })
+
+waitForDatabase()
+
+const shutdown = () => {
+  console.log('Shutting down')
+  server.close(() => {
+    pool.end().finally(() => process.exit(0))
+  })
+}
+process.on('SIGTERM', shutdown)
+process.on('SIGINT', shutdown)
