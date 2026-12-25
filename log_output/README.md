@@ -7,6 +7,8 @@ Two containers in one pod share an `emptyDir` volume.
 
 The reader gets the pong count over HTTP from ping-pong (`http://ping-pong-svc:2345/pings`), configured with the `PING_PONG_URL` environment variable.
 
+Configuration comes from the ConfigMap `log-output-config` (`manifests/configmap.yaml`): the file `information.txt` is mounted into the reader at `/usr/src/app/config` and the variable `MESSAGE` is set from it. Both are printed above the usual output.
+
 ## Run
 
     kubectl apply -f manifests/

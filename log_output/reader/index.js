@@ -3,6 +3,7 @@ const fs = require('node:fs')
 
 const PORT = process.env.PORT || 3000
 const LOG_FILE = process.env.LOG_FILE || '/usr/src/app/files/log.txt'
+const INFO_FILE = process.env.INFO_FILE || '/usr/src/app/config/information.txt'
 const PING_PONG_URL = process.env.PING_PONG_URL || 'http://ping-pong-svc:2345/pings'
 
 const readIfExists = async (file) => {
@@ -51,12 +52,16 @@ const server = http.createServer(async (req, res) => {
     const lastLine = log.split('\n').filter(Boolean).at(-1) ?? 'No log lines yet'
     const pongs = await getPongs()
 
+
+    const fileContent = (await readIfExists(INFO_FILE))?.trim() ?? '(file not found)'
+    const message = process.env.MESSAGE ?? '(not set)'
+
     res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8' })
-    res.end(`${lastLine}\nPing / Pongs: ${pongs}\n`)
+    res.end(`file content: ${fileContent}\nenv variable: MESSAGE=${message}\n${lastLine}\nPing / Pongs: ${pongs}\n`)
   } catch (err) {
     console.error(err)
     res.writeHead(500, { 'Content-Type': 'text/plain; charset=utf-8' })
-    res.end('Could not read the log file\n')
+    res.end('Could not read the files\n')
   }
 })
 
