@@ -14,3 +14,5 @@ The reader gets the pong count over HTTP from ping-pong (`http://ping-pong-svc:2
 Then open http://localhost:8081/status (the Ingress is shared with ping-pong).
 
 Logs: `kubectl logs deployment/log-output-dep -c writer`
+
+Runs in the namespace `exercises` (or `project` for todo_app and todo_backend). Create the namespaces first: `kubectl apply -f ../namespaces/`.

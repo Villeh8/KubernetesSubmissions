@@ -13,3 +13,5 @@ Needs the volume from ../persistentvolumes and the Ingress setup from the earlie
 Then open http://localhost:8081
 
 Testing a crash (enabled by `ENABLE_SHUTDOWN` in the deployment): `curl -X POST localhost:8081/shutdown`
+
+Runs in the namespace `exercises` (or `project` for todo_app and todo_backend). Create the namespaces first: `kubectl apply -f ../namespaces/`.

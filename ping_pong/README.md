@@ -8,3 +8,5 @@
     kubectl apply -f manifests/
 
 The Ingress is shared with Log output and is defined in `log_output/manifests/ingress.yaml`.
+
+Runs in the namespace `exercises` (or `project` for todo_app and todo_backend). Create the namespaces first: `kubectl apply -f ../namespaces/`.
