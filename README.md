@@ -39,7 +39,7 @@
 - [3.6.](https://github.com/villeh8/KubernetesSubmissions/tree/3.6)
 - [3.7.](https://github.com/villeh8/KubernetesSubmissions/tree/3.7)
 - [3.8.](https://github.com/illeh8/KubernetesSubmissions/tree/3.8)
-
+- [3.10.](https://github.com/illeh8/KubernetesSubmissions/tree/3.10)
 ## Exercise 3.5 – the project on GKE with Kustomize
 
 The whole project is deployed from the repository root. `kustomization.yaml` lists the manifests,
