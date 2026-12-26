@@ -36,6 +36,7 @@
 - [3.3.](https://github.com/villeh8/KubernetesSubmissions/tree/3.3/log_output)
 - [3.4.](https://github.com/villeh8/KubernetesSubmissions/tree/3.4/ping_pong)
 - [3.5.](https://github.com/villeh8/KubernetesSubmissions/tree/3.5)
+- [3.6.](https://github.com/villeh8/KubernetesSubmissions/tree/3.6)
 
 ## Exercise 3.5 – the project on GKE with Kustomize
 
@@ -59,3 +60,16 @@ kubectl get gateway project-gateway -n project -o jsonpath="{.status.addresses[0
 
 `/` goes to todo-app and `/todos` to todo-backend. Render the result without applying it:
 `kubectl kustomize .`
+
+## Exercise 3.6 – automatic deployment
+
+A push to `main` runs `.github/workflows/main.yaml`:
+
+1. build the images of todo-app, todo-backend and todo-cronjob
+2. push them to Artifact Registry (`europe-north1-docker.pkg.dev/<project>/my-repository`), tagged `main-<commit sha>`
+3. set the images in `kustomization.yaml` with `kustomize edit set image` and apply the project with `kustomize build . | kubectl apply -f -`
+4. wait for the todo-app and todo-backend rollouts
+
+The workflow logs in to Google Cloud without keys, using Workload Identity Federation. The environment
+`GKE_PROJECT` of the repository holds the secrets `GKE_PROJECT`, `SERVICE_ACCOUNT` and
+`WORKLOAD_IDENTITY_PROVIDER`. The database Secret `todo-db-secret` is created by hand once and is not in git.
