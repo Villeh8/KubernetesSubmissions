@@ -2,16 +2,17 @@ name: Release project
 
 on:
   push:
+    # Every branch, but not tags (a release tag like 3.7 does not start a run)
     branches:
-      - main
+      - "**"
 
 permissions:
   contents: read
   id-token: write
 
-# Two pushes in a row must not deploy at the same time
+# Pushes to the same branch wait for each other; different branches can deploy at the same time
 concurrency:
-  group: deploy-project
+  group: deploy-${{ github.ref_name }}
   cancel-in-progress: false
 
 env:
@@ -20,7 +21,6 @@ env:
   GKE_ZONE: europe-north1-b
   REGISTRY: europe-north1-docker.pkg.dev
   REPOSITORY: my-repository
-  NAMESPACE: project
   BRANCH: ${{ github.ref_name }}
 
 jobs:
@@ -32,6 +32,21 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v6
+
+      - name: Choose the namespace
+        run: |
+          if [ "$BRANCH" = "main" ]; then
+            NAMESPACE=project
+          else
+            case "$BRANCH" in
+              project|exercises|monitoring|default|kube-*|gke-*|gmp-*)
+                echo "::error::The branch name $BRANCH is reserved for another namespace, rename the branch"
+                exit 1 ;;
+            esac
+            NAMESPACE=$BRANCH
+          fi
+          echo "NAMESPACE=$NAMESPACE" >> $GITHUB_ENV
+          echo "Deploying branch $BRANCH to the namespace $NAMESPACE"
 
       - name: Authenticate to Google Cloud
         uses: google-github-actions/auth@v3
@@ -73,11 +88,16 @@ jobs:
 
       - name: Deploy
         run: |-
+          kubectl get namespace $NAMESPACE > /dev/null 2>&1 || kubectl create namespace $NAMESPACE
+          kubectl get secret todo-db-secret -n $NAMESPACE > /dev/null 2>&1 || \
+            kubectl create secret generic todo-db-secret -n $NAMESPACE \
+              --from-literal=POSTGRES_PASSWORD="$(openssl rand -hex 16)"
           kustomize version
+          kustomize edit set namespace $NAMESPACE
           kustomize edit set image PROJECT/TODO_APP=$APP_IMAGE
           kustomize edit set image PROJECT/TODO_BACKEND=$BACKEND_IMAGE
           kustomize edit set image PROJECT/TODO_CRONJOB=$CRONJOB_IMAGE
           kustomize build . | kubectl apply -f -
-          kubectl rollout status deployment/todo-app-dep -n $NAMESPACE --timeout=300s
-          kubectl rollout status deployment/todo-backend-dep -n $NAMESPACE --timeout=300s
-          kubectl get pods,services -n $NAMESPACE -o wide
+          kubectl rollout status deployment/todo-app-dep -n $NAMESPACE --timeout=600s
+          kubectl rollout status deployment/todo-backend-dep -n $NAMESPACE --timeout=600s
+          kubectl get pods,services,gateway -n $NAMESPACE -o wide
