@@ -38,6 +38,7 @@
 - [3.5.](https://github.com/villeh8/KubernetesSubmissions/tree/3.5)
 - [3.6.](https://github.com/villeh8/KubernetesSubmissions/tree/3.6)
 - [3.7.](https://github.com/Villeh8/KubernetesSubmissions/tree/3.7)
+- [3.8.](https://github.com/Villeh8/KubernetesSubmissions/tree/3.8)
 
 ## Exercise 3.5 – the project on GKE with Kustomize
 
@@ -88,3 +89,16 @@ a branch environment: `kubectl get gateway project-gateway -n featx -o jsonpath=
 
 Branch names must be valid namespace names. Names of other namespaces (`project`, `exercises`,
 `monitoring`, `default`, `kube-*`, `gke-*`, `gmp-*`) are refused. To remove an environment: `kubectl delete namespace featx`
+
+## Exercise 3.8 – deleting a branch deletes the environment
+
+The workflow `.github/workflows/delete.yaml` runs when a branch is deleted. It deletes the namespace
+of that branch, which removes the whole environment: the app, the database, its disks, the Secret and
+the Gateway with its load balancer.
+
+GitHub runs a `delete` workflow from the default branch, so the file lives on `main`. In that run
+`github.ref_name` is `main`, so the deleted branch is read from `github.event.ref`.
+`main`, `project` and the namespaces `exercises`, `monitoring`, `default`, `kube-*`, `gke-*` and `gmp-*` are never
+deleted, and branch names that are not valid namespace names are skipped.
+
+To try it: `git push origin --delete featx`
