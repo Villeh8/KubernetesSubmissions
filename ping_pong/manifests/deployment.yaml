@@ -15,7 +15,7 @@ spec:
     spec:
       containers:
         - name: ping-pong
-          image: villeh8/ping-pong:3.2
+          image: villeh8/ping-pong:3.4
           envFrom:
             - configMapRef:
                 name: postgres-config

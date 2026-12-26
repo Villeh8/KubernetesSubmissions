@@ -58,6 +58,7 @@ pool.on('error', (err) => console.error(`Database connection error: ${err.messag
 let databaseReady = false
 let waiting = false
 
+
 const waitForDatabase = async () => {
   if (waiting) {
     return
@@ -95,12 +96,7 @@ const sendText = (res, status, text) => {
 
 const server = http.createServer(async (req, res) => {
 
-  if (req.method === 'GET' && req.url === '/') {
-    sendText(res, 200, 'Ping-pong is running\n')
-    return
-  }
-
-  const isPingPong = req.method === 'GET' && req.url === '/pingpong'
+  const isPingPong = req.method === 'GET' && req.url === '/'
   const isPings = req.method === 'GET' && req.url === '/pings'
 
   if (!isPingPong && !isPings) {

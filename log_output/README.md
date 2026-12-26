@@ -26,3 +26,5 @@ Exercise 3.3 runs Log output and Ping-pong in a GKE cluster, exposed with the Ga
     gcloud container clusters update dwk-cluster --location=europe-north1-b --gateway-api=standard
 
 The load balancer checks the health of each backend with `GET /` and expects a 200, which both apps answer.
+
+The route rewrites the path `/pingpong` to `/` before the request reaches Ping-pong (exercise 3.4).

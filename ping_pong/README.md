@@ -39,4 +39,4 @@ Exercise 3.1 runs Ping-pong in a Google Kubernetes Engine cluster and exposes it
 
 Then open `http://<EXTERNAL-IP>:2345/pingpong`.
 
-`GET /` answers 200 with `Ping-pong is running`, whether or not the database is ready. The GKE Ingress uses it as the health check, because the app is reached through `/pingpong`.
+The app answers in the root path: `GET /` returns `pong N` and counts, and `GET /pings` returns the number of pongs so far without counting. The app does not know under which address the cluster shows it. In GKE the HTTPRoute (`log_output/manifests/route.yaml`) rewrites `/pingpong` to `/` with a `URLRewrite` filter. The Gateway's health check is set to `/pings` with a `HealthCheckPolicy` (`manifests/healthcheck.yaml`), because the default health check asks `/` and would count as pings.
