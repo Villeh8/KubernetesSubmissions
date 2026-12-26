@@ -1,0 +1,83 @@
+name: Release project
+
+on:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: read
+  id-token: write
+
+# Two pushes in a row must not deploy at the same time
+concurrency:
+  group: deploy-project
+  cancel-in-progress: false
+
+env:
+  PROJECT_ID: ${{ secrets.GKE_PROJECT }}
+  GKE_CLUSTER: dwk-cluster
+  GKE_ZONE: europe-north1-b
+  REGISTRY: europe-north1-docker.pkg.dev
+  REPOSITORY: my-repository
+  NAMESPACE: project
+  BRANCH: ${{ github.ref_name }}
+
+jobs:
+  build-publish-deploy:
+    name: Build, Publish and Deploy
+    runs-on: ubuntu-latest
+    environment: GKE_PROJECT
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Authenticate to Google Cloud
+        uses: google-github-actions/auth@v3
+        with:
+          workload_identity_provider: "${{ secrets.WORKLOAD_IDENTITY_PROVIDER }}"
+          service_account: "${{ secrets.SERVICE_ACCOUNT }}"
+
+      - name: Set up Cloud SDK
+        uses: google-github-actions/setup-gcloud@v3
+
+      - name: Configure Docker for Artifact Registry
+        run: gcloud --quiet auth configure-docker $REGISTRY
+
+      - name: Get GKE credentials
+        uses: google-github-actions/get-gke-credentials@v3
+        with:
+          cluster_name: ${{ env.GKE_CLUSTER }}
+          project_id: ${{ env.PROJECT_ID }}
+          location: ${{ env.GKE_ZONE }}
+
+      - name: Form the image names
+        run: |
+          PREFIX="$REGISTRY/$PROJECT_ID/$REPOSITORY"
+          echo "APP_IMAGE=$PREFIX/todo-app:$BRANCH-$GITHUB_SHA" >> $GITHUB_ENV
+          echo "BACKEND_IMAGE=$PREFIX/todo-backend:$BRANCH-$GITHUB_SHA" >> $GITHUB_ENV
+          echo "CRONJOB_IMAGE=$PREFIX/todo-cronjob:$BRANCH-$GITHUB_SHA" >> $GITHUB_ENV
+
+      - name: Build
+        run: |
+          docker build --tag $APP_IMAGE ./todo_app
+          docker build --tag $BACKEND_IMAGE ./todo_backend
+          docker build --tag $CRONJOB_IMAGE ./todo_cronjob
+
+      - name: Publish
+        run: |
+          docker push $APP_IMAGE
+          docker push $BACKEND_IMAGE
+          docker push $CRONJOB_IMAGE
+
+      - name: Deploy
+        run: |-
+          kustomize version
+          kustomize edit set image PROJECT/TODO_APP=$APP_IMAGE
+          kustomize edit set image PROJECT/TODO_BACKEND=$BACKEND_IMAGE
+          kustomize edit set image PROJECT/TODO_CRONJOB=$CRONJOB_IMAGE
+          kustomize build . | kubectl apply -f -
+          kubectl rollout status deployment/todo-app-dep -n $NAMESPACE --timeout=300s
+          kubectl rollout status deployment/todo-backend-dep -n $NAMESPACE --timeout=300s
+          kubectl get pods,services -n $NAMESPACE -o wide
