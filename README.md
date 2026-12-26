@@ -35,3 +35,27 @@
 - [3.2.](https://github.com/villeh8/KubernetesSubmissions/tree/3.2/log_output)
 - [3.3.](https://github.com/villeh8/KubernetesSubmissions/tree/3.3/log_output)
 - [3.4.](https://github.com/villeh8/KubernetesSubmissions/tree/3.4/ping_pong)
+- [3.5.](https://github.com/villeh8/KubernetesSubmissions/tree/3.5)
+
+## Exercise 3.5 – the project on GKE with Kustomize
+
+The whole project is deployed from the repository root. `kustomization.yaml` lists the manifests,
+sets the namespace and replaces the placeholder images (`PROJECT/TODO_APP` and so on) with the
+real ones.
+
+```bash
+kubectl apply -f project/namespace.yaml
+kubectl create secret generic todo-db-secret -n project \
+  --from-literal=POSTGRES_PASSWORD="$(openssl rand -hex 16)"
+kubectl apply -k .
+```
+
+The Secret is not in git. Create it once, before the database starts, and do not re-create it afterwards.
+The address of the project is the IP of the Gateway:
+
+```bash
+kubectl get gateway project-gateway -n project -o jsonpath="{.status.addresses[0].value}"
+```
+
+`/` goes to todo-app and `/todos` to todo-backend. Render the result without applying it:
+`kubectl kustomize .`

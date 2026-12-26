@@ -5,6 +5,8 @@ metadata:
   name: todo-app-dep
 spec:
   replicas: 1
+  strategy:
+    type: Recreate
   selector:
     matchLabels:
       app: todo-app
@@ -13,13 +15,15 @@ spec:
       labels:
         app: todo-app
     spec:
+      securityContext:
+        fsGroup: 1000
       volumes:
         - name: shared-image
           persistentVolumeClaim:
             claimName: shared-claim
       containers:
         - name: todo-app
-          image: villeh8/todo-app:2.6
+          image: PROJECT/TODO_APP
           envFrom:
             - configMapRef:
                 name: todo-app-config
@@ -28,8 +32,6 @@ spec:
               value: "3000"
             - name: IMAGE_DIR
               value: /usr/src/app/shared
-            - name: ENABLE_SHUTDOWN
-              value: "true"
           volumeMounts:
             - name: shared-image
               mountPath: /usr/src/app/shared

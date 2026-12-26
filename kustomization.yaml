@@ -1,0 +1,32 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+namespace: project
+
+resources:
+  - project/namespace.yaml
+  - project/gateway.yaml
+  - project/route.yaml
+  - todo_app/manifests/configmap.yaml
+  - persistentvolumes/persistentvolumeclaim.yaml
+  - todo_app/manifests/service.yaml
+  - todo_app/manifests/deployment.yaml
+  - todo_backend/manifests/configmap.yaml
+  - todo_backend/manifests/db-configmap.yaml
+  - todo_backend/manifests/db-statefulset.yaml
+  - todo_backend/manifests/service.yaml
+  - todo_backend/manifests/deployment.yaml
+  - todo_backend/manifests/healthcheck.yaml
+  - todo_cronjob/manifests/configmap.yaml
+  - todo_cronjob/manifests/cronjob.yaml
+
+images:
+  - name: PROJECT/TODO_APP
+    newName: villeh8/todo-app
+    newTag: "2.6"
+  - name: PROJECT/TODO_BACKEND
+    newName: villeh8/todo-backend
+    newTag: "2.10"
+  - name: PROJECT/TODO_CRONJOB
+    newName: villeh8/todo-cronjob
+    newTag: "2.9"

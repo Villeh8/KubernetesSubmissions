@@ -16,7 +16,7 @@ spec:
           restartPolicy: Never
           containers:
             - name: todo-cronjob
-              image: villeh8/todo-cronjob:2.9
+              image: PROJECT/TODO_CRONJOB
               envFrom:
                 - configMapRef:
                     name: todo-cronjob-config

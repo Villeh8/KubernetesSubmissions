@@ -4,7 +4,6 @@ metadata:
   namespace: project
   name: shared-claim
 spec:
-  storageClassName: local-shared
   accessModes:
     - ReadWriteOnce
   resources:
