@@ -37,8 +37,8 @@
 - [3.4.](https://github.com/villeh8/KubernetesSubmissions/tree/3.4/ping_pong)
 - [3.5.](https://github.com/villeh8/KubernetesSubmissions/tree/3.5)
 - [3.6.](https://github.com/villeh8/KubernetesSubmissions/tree/3.6)
-- [3.7.](https://github.com/Villeh8/KubernetesSubmissions/tree/3.7)
-- [3.8.](https://github.com/Villeh8/KubernetesSubmissions/tree/3.8)
+- [3.7.](https://github.com/villeh8/KubernetesSubmissions/tree/3.7)
+- [3.8.](https://github.com/villeh8/KubernetesSubmissions/tree/3.8)
 
 ## Exercise 3.5 – the project on GKE with Kustomize
 
