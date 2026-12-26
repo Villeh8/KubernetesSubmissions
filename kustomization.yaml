@@ -19,6 +19,9 @@ resources:
   - todo_backend/manifests/healthcheck.yaml
   - todo_cronjob/manifests/configmap.yaml
   - todo_cronjob/manifests/cronjob.yaml
+  - todo_backup/manifests/cronjob.yaml
+  - todo_backup/manifests/serviceaccount.yaml
+  - todo_backup/manifests/configmap.yaml
 
 images:
   - name: PROJECT/TODO_APP

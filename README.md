@@ -38,7 +38,7 @@
 - [3.5.](https://github.com/villeh8/KubernetesSubmissions/tree/3.5)
 - [3.6.](https://github.com/villeh8/KubernetesSubmissions/tree/3.6)
 - [3.7.](https://github.com/villeh8/KubernetesSubmissions/tree/3.7)
-- [3.8.](https://github.com/villeh8/KubernetesSubmissions/tree/3.8)
+- [3.8.](https://github.com/illeh8/KubernetesSubmissions/tree/3.8)
 
 ## Exercise 3.5 – the project on GKE with Kustomize
 
@@ -102,3 +102,43 @@ GitHub runs a `delete` workflow from the default branch, so the file lives on `m
 deleted, and branch names that are not valid namespace names are skipped.
 
 To try it: `git push origin --delete featx`
+
+## Exercise 3.10 – database backups to Cloud Storage
+
+The CronJob `todo-db-backup` (`todo_backup/manifests/cronjob.yaml`) backs up the todo database once per 24 hours, at 02:00 UTC,
+and saves the backup to a Google Cloud Storage bucket.
+
+Each run is one pod with two containers that share an `emptyDir` volume:
+
+1. `dump`, an init container with `postgres:17-alpine` (the same image as the database, so `pg_dump` matches the server version).
+   It runs `pg_dump`, compresses the result to `todo.sql.gz` and checks that the dump ends with pg_dump's completion line,
+   so a truncated dump is never uploaded.
+2. `upload`, with the Google Cloud CLI image. It copies the file to `gs://BUCKET/todo-<UTC time>.sql.gz`, trying up to three times.
+
+The host, user and database come from the ConfigMap `todo-db-config` and the password from the Secret `todo-db-secret`, the same
+ones the database uses. The password reaches `pg_dump` as the environment variable `PGPASSWORD`, never on a command line. The bucket
+name is in the ConfigMap `todo-backup-config`.
+
+**Access to the bucket.** The pod runs as its own Kubernetes ServiceAccount, `todo-backup`. The bucket gives that ServiceAccount, and
+nothing else, the roles Storage Object Creator and Storage Object Viewer, using Workload Identity Federation for GKE. There is no key
+anywhere: the pod gets short-lived credentials from the GKE metadata server, so there is nothing to store in git or in a Secret and
+nothing to rotate. I first tried a service account key, as the exercise suggests, but the organization of the project disables key
+creation with the policy `iam.disableServiceAccountKeyCreation`, which is on by default in new organizations. The bucket also has
+uniform bucket-level access, public access prevention and a lifecycle rule that deletes backups older than 30 days.
+
+The access is given per namespace and ServiceAccount, so branch environments, which run in their own namespaces, cannot write to the
+bucket. The CronJob is deployed there too, but its upload fails, which is harmless because the environment is deleted with its branch.
+
+Run a backup now and look at the result:
+
+    kubectl create job --from=cronjob/todo-db-backup backup-test -n project
+    kubectl logs job/backup-test -n project -c dump
+    kubectl logs job/backup-test -n project -c upload
+    BUCKET=$(kubectl get configmap todo-backup-config -n project -o jsonpath='{.data.BACKUP_BUCKET}')
+    gcloud storage ls -l gs://$BUCKET/
+
+Restore a backup into a new, empty database (the dump has no DROP statements, so it is not loaded over the existing tables):
+
+    gcloud storage cp gs://$BUCKET/NAME_OF_THE_BACKUP.sql.gz .
+    kubectl exec -n project todo-db-stset-0 -- createdb -U todos todos_restore
+    gzip -dc NAME_OF_THE_BACKUP.sql.gz | kubectl exec -i -n project todo-db-stset-0 -- psql -U todos -d todos_restore
