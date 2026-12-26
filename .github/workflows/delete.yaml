@@ -1,0 +1,71 @@
+name: Delete environment
+
+# A deleted branch deletes its environment.
+# GitHub runs this from the file on the default branch (main), so it must be merged there.
+on:
+  delete:
+
+permissions:
+  contents: read
+  id-token: write
+
+# Same group as the deployment of the branch, so a deployment that is still running
+# finishes first and cannot bring the environment back after it is deleted
+concurrency:
+  group: deploy-${{ github.event.ref }}
+  cancel-in-progress: false
+
+env:
+  PROJECT_ID: ${{ secrets.GKE_PROJECT }}
+  GKE_CLUSTER: dwk-cluster
+  GKE_ZONE: europe-north1-b
+  # In a delete run github.ref_name is the default branch, the deleted one is in the event
+  BRANCH: ${{ github.event.ref }}
+
+jobs:
+  delete-environment:
+    name: Delete the environment of the branch
+    # The delete event is also sent when a tag is deleted
+    if: github.event.ref_type == 'branch'
+    runs-on: ubuntu-latest
+    environment: GKE_PROJECT
+
+    steps:
+      - name: Choose the namespace
+        run: |
+          case "$BRANCH" in
+            main|project|exercises|monitoring|default|kube-*|gke-*|gmp-*)
+              echo "::notice::The branch $BRANCH has no environment of its own, nothing to delete"
+              exit 0 ;;
+          esac
+          if ! echo "$BRANCH" | grep -Eq '^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$'; then
+            echo "::notice::The branch $BRANCH is not a valid namespace name, so it has no environment"
+            exit 0
+          fi
+          echo "NAMESPACE=$BRANCH" >> $GITHUB_ENV
+          echo "Deleting the environment of the branch $BRANCH, the namespace $BRANCH"
+
+      - name: Authenticate to Google Cloud
+        if: env.NAMESPACE != ''
+        uses: google-github-actions/auth@v3
+        with:
+          workload_identity_provider: "${{ secrets.WORKLOAD_IDENTITY_PROVIDER }}"
+          service_account: "${{ secrets.SERVICE_ACCOUNT }}"
+
+      - name: Set up Cloud SDK
+        if: env.NAMESPACE != ''
+        uses: google-github-actions/setup-gcloud@v3
+
+      - name: Get GKE credentials
+        if: env.NAMESPACE != ''
+        uses: google-github-actions/get-gke-credentials@v3
+        with:
+          cluster_name: ${{ env.GKE_CLUSTER }}
+          project_id: ${{ env.PROJECT_ID }}
+          location: ${{ env.GKE_ZONE }}
+
+      - name: Delete the environment
+        if: env.NAMESPACE != ''
+        run: |-
+          kubectl delete namespace "$NAMESPACE" --ignore-not-found --timeout=600s
+          kubectl get namespaces
