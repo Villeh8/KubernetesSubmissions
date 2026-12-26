@@ -40,6 +40,7 @@
 - [3.7.](https://github.com/villeh8/KubernetesSubmissions/tree/3.7)
 - [3.8.](https://github.com/villeh8/KubernetesSubmissions/tree/3.8)
 - [3.10.](https://github.com/villeh8/KubernetesSubmissions/tree/3.10)
+- [3.11.](https://github.com/villeh8/KubernetesSubmissions/tree/3.11)
 ## Exercise 3.5 – the project on GKE with Kustomize
 
 The whole project is deployed from the repository root. `kustomization.yaml` lists the manifests,
@@ -142,3 +143,31 @@ Restore a backup into a new, empty database (the dump has no DROP statements, so
     gcloud storage cp gs://$BUCKET/NAME_OF_THE_BACKUP.sql.gz .
     kubectl exec -n project todo-db-stset-0 -- createdb -U todos todos_restore
     gzip -dc NAME_OF_THE_BACKUP.sql.gz | kubectl exec -i -n project todo-db-stset-0 -- psql -U todos -d todos_restore
+
+## Exercise 3.11 – resource requests and limits
+
+Every container of the project has CPU and memory requests and limits (the `resources:` block under the container in its manifest).
+A request is what the scheduler reserves for the container on a node, a limit is the most it may use. A container that goes over its
+memory limit is killed and restarted, and one that goes over its CPU limit is only slowed down.
+
+The values were found by looking at `kubectl top pods -n project` when the application was idle and during a burst of 400 requests
+to the page and to `/todos`. The requests are about the normal usage, so that all the environments (the branch environments too)
+fit on the small nodes of the cluster. The limits leave room for bursts, most of all the memory limits, because exceeding them kills the container.
+
+| Container | CPU request | Memory request | CPU limit | Memory limit |
+|---|---|---|---|---|
+| todo-app (Deployment) | 25m | 64Mi | 250m | 256Mi |
+| todo-backend (Deployment) | 25m | 64Mi | 250m | 256Mi |
+| postgres (StatefulSet) | 50m | 128Mi | 500m | 256Mi |
+| todo-cronjob (CronJob) | 10m | 32Mi | 100m | 128Mi |
+| backup dump (CronJob, init container) | 20m | 64Mi | 500m | 256Mi |
+| backup upload (CronJob) | 20m | 128Mi | 500m | 512Mi |
+
+The database has the tightest memory limit relative to its use, so it is the first one to look at if the data grows.
+The two containers of the backup CronJob from exercise 3.10 get bigger limits, because they only run once a day for a short while
+(the Google Cloud CLI needs more memory than `pg_dump`).
+
+Check the values in the cluster:
+
+    kubectl get pods -n project -o custom-columns='POD:.metadata.name,CPU_REQ:.spec.containers[*].resources.requests.cpu,MEM_REQ:.spec.containers[*].resources.requests.memory,CPU_LIM:.spec.containers[*].resources.limits.cpu,MEM_LIM:.spec.containers[*].resources.limits.memory'
+    kubectl top pods -n project
