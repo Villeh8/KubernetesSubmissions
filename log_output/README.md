@@ -21,4 +21,8 @@ Runs in the namespace `exercises` (or `project` for todo_app and todo_backend). 
 
 ## Running in GKE
 
-Exercise 3.2 runs Log output and Ping-pong in a GKE cluster, exposed by one Ingress (`manifests/ingress.yaml`): `/status` goes to Log output and `/pingpong` to Ping-pong. The Services are `NodePort`, which a GKE Ingress needs. The Ingress checks the health of each backend with `GET /` and expects a 200, which both apps answer.
+Exercise 3.3 runs Log output and Ping-pong in a GKE cluster, exposed with the Gateway API instead of an Ingress. `manifests/gateway.yaml` defines a Gateway of the class `gke-l7-global-external-managed` that listens on port 80, and `manifests/route.yaml` is an HTTPRoute that sends `/status` to Log output and `/pingpong` to Ping-pong. The Services are `ClusterIP`. The Gateway API has to be enabled once per cluster:
+
+    gcloud container clusters update dwk-cluster --location=europe-north1-b --gateway-api=standard
+
+The load balancer checks the health of each backend with `GET /` and expects a 200, which both apps answer.
