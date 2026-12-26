@@ -37,6 +37,7 @@
 - [3.4.](https://github.com/villeh8/KubernetesSubmissions/tree/3.4/ping_pong)
 - [3.5.](https://github.com/villeh8/KubernetesSubmissions/tree/3.5)
 - [3.6.](https://github.com/villeh8/KubernetesSubmissions/tree/3.6)
+- [3.7.](https://github.com/Villeh8/KubernetesSubmissions/tree/3.7)
 
 ## Exercise 3.5 – the project on GKE with Kustomize
 
@@ -63,7 +64,7 @@ kubectl get gateway project-gateway -n project -o jsonpath="{.status.addresses[0
 
 ## Exercise 3.6 – automatic deployment
 
-A push to `main` runs `.github/workflows/main.yaml`:
+A push to any branch runs `.github/workflows/main.yaml`:
 
 1. build the images of todo-app, todo-backend and todo-cronjob
 2. push them to Artifact Registry (`europe-north1-docker.pkg.dev/<project>/my-repository`), tagged `main-<commit sha>`
@@ -73,3 +74,17 @@ A push to `main` runs `.github/workflows/main.yaml`:
 The workflow logs in to Google Cloud without keys, using Workload Identity Federation. The environment
 `GKE_PROJECT` of the repository holds the secrets `GKE_PROJECT`, `SERVICE_ACCOUNT` and
 `WORKLOAD_IDENTITY_PROVIDER`. The database Secret `todo-db-secret` is created by hand once and is not in git.
+## Exercise 3.7 – a separate environment for each branch
+
+A push to any branch runs the same workflow. The branch decides the namespace:
+
+- `main` is deployed to the namespace `project`
+- any other branch, for example `featx`, is deployed to a namespace with the name of the branch
+
+The workflow creates the namespace if it is missing, sets it with `kustomize edit set namespace`, and
+creates the database Secret `todo-db-secret` with a random password the first time (it never overwrites it).
+Every environment has its own database, its own disk and its own Gateway with its own IP. The address of
+a branch environment: `kubectl get gateway project-gateway -n featx -o jsonpath="{.status.addresses[0].value}"`
+
+Branch names must be valid namespace names. Names of other namespaces (`project`, `exercises`,
+`monitoring`, `default`, `kube-*`, `gke-*`, `gmp-*`) are refused. To remove an environment: `kubectl delete namespace featx`
