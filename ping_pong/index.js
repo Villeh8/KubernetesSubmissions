@@ -94,6 +94,12 @@ const sendText = (res, status, text) => {
 }
 
 const server = http.createServer(async (req, res) => {
+
+  if (req.method === 'GET' && req.url === '/') {
+    sendText(res, 200, 'Ping-pong is running\n')
+    return
+  }
+
   const isPingPong = req.method === 'GET' && req.url === '/pingpong'
   const isPings = req.method === 'GET' && req.url === '/pings'
 

@@ -38,3 +38,5 @@ Exercise 3.1 runs Ping-pong in a Google Kubernetes Engine cluster and exposes it
     kubectl get svc -n exercises --watch
 
 Then open `http://<EXTERNAL-IP>:2345/pingpong`.
+
+`GET /` answers 200 with `Ping-pong is running`, whether or not the database is ready. The GKE Ingress uses it as the health check, because the app is reached through `/pingpong`.

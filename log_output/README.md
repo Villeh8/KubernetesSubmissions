@@ -18,3 +18,7 @@ Then open http://localhost:8081/status (the Ingress is shared with ping-pong).
 Logs: `kubectl logs deployment/log-output-dep -c writer`
 
 Runs in the namespace `exercises` (or `project` for todo_app and todo_backend). Create the namespaces first: `kubectl apply -f ../namespaces/`.
+
+## Running in GKE
+
+Exercise 3.2 runs Log output and Ping-pong in a GKE cluster, exposed by one Ingress (`manifests/ingress.yaml`): `/status` goes to Log output and `/pingpong` to Ping-pong. The Services are `NodePort`, which a GKE Ingress needs. The Ingress checks the health of each backend with `GET /` and expects a 200, which both apps answer.
