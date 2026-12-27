@@ -1,0 +1,32 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: dummysite-controller
+  namespace: dummysite
+spec:
+  # One is enough, and two controllers would do the same work twice
+  replicas: 1
+  selector:
+    matchLabels:
+      app: dummysite-controller
+  template:
+    metadata:
+      labels:
+        app: dummysite-controller
+    spec:
+      serviceAccountName: dummysite-controller
+      containers:
+        - name: dummysite-controller
+          image: villeh8/dummysite-controller:5.1
+          # The tag 5.1 is built again when the code changes
+          imagePullPolicy: Always
+          env:
+            # The certificate of the API server, so that the controller trusts it
+            - name: NODE_EXTRA_CA_CERTS
+              value: /var/run/secrets/kubernetes.io/serviceaccount/ca.crt
+          resources:
+            requests:
+              cpu: 10m
+              memory: 32Mi
+            limits:
+              memory: 128Mi
