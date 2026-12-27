@@ -41,6 +41,7 @@
 - [3.8.](https://github.com/villeh8/KubernetesSubmissions/tree/3.8)
 - [3.10.](https://github.com/villeh8/KubernetesSubmissions/tree/3.10)
 - [3.11.](https://github.com/villeh8/KubernetesSubmissions/tree/3.11)
+- [3.12.](https://github.com/villeh8/KubernetesSubmissions/tree/3.12)
 ## Exercise 3.5 – the project on GKE with Kustomize
 
 The whole project is deployed from the repository root. `kustomization.yaml` lists the manifests,
@@ -171,3 +172,29 @@ Check the values in the cluster:
 
     kubectl get pods -n project -o custom-columns='POD:.metadata.name,CPU_REQ:.spec.containers[*].resources.requests.cpu,MEM_REQ:.spec.containers[*].resources.requests.memory,CPU_LIM:.spec.containers[*].resources.limits.cpu,MEM_LIM:.spec.containers[*].resources.limits.memory'
     kubectl top pods -n project
+
+## Exercise 3.12 – application logs in GKE
+
+Logging and monitoring are on by default in GKE, so nothing had to be installed. The cluster sends its system logs and the logs of the
+workloads (everything the containers write to stdout and stderr) to Cloud Logging, and its metrics to Cloud Monitoring. The settings
+can be checked with:
+
+    gcloud container clusters describe dwk-cluster --zone europe-north1-b --format='value(loggingConfig.componentConfig.enableComponents)'
+
+The logs of the application are in the Google Cloud console under Logging > Logs Explorer. They have the resource type
+"Kubernetes Container" (`k8s_container`), and the namespace and container name pick out the one wanted. The query for the logs of the backend is:
+
+    resource.type="k8s_container"
+    resource.labels.cluster_name="dwk-cluster"
+    resource.labels.namespace_name="project"
+    resource.labels.container_name="todo-backend"
+
+The same from the command line:
+
+    gcloud logging read 'resource.type="k8s_container" AND resource.labels.namespace_name="project" AND resource.labels.container_name="todo-backend"' --freshness=30m --limit=10
+
+A workload's page in Kubernetes Engine > Workloads has a "Container logs" link that opens the Logs Explorer with these filters.
+
+The picture shows the logs of todo-backend right after a new todo was created in the application:
+
+![Cloud Logging, todo-backend logs when a todo is created](docs/images/3.12-todo-created-logs.png)
