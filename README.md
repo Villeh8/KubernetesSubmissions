@@ -53,9 +53,10 @@
 - [4.8.](https://github.com/Villeh8/KubernetesSubmissions/tree/4.8)
 - [4.9.](https://github.com/Villeh8/KubernetesSubmissions/tree/4.9)
 - [4.10.](https://github.com/Villeh8/KubernetesSubmissions/tree/4.10)
-- [5.1.](https://github.com/Villeh8/KubernetesSubmissions/tree/5.1)
 
 ## Chapter 6
+
+- [5.1.](https://github.com/Villeh8/KubernetesSubmissions/tree/5.1)
 
 
 ## Exercise 3.5 – the project on GKE with Kustomize
