@@ -2,12 +2,14 @@ apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 
 resources:
-  - configmap.yaml
-  - deployment.yaml
-  - service.yaml
+- configmap.yaml
+- deployment.yaml
+- service.yaml
 
 images:
-  - name: villeh8/log-output-reader
-    newTag: "4.1"
-  - name: villeh8/log-output-writer
-    newTag: "1.10"
+- name: villeh8/log-output-reader
+  newName: villeh8/log-output-reader
+  newTag: cdcc6d526e4b4afbf690be811a167042d4c6c593
+- name: villeh8/log-output-writer
+  newName: villeh8/log-output-writer
+  newTag: cdcc6d526e4b4afbf690be811a167042d4c6c593
