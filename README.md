@@ -53,6 +53,9 @@
 - [4.8.](https://github.com/Villeh8/KubernetesSubmissions/tree/4.8)
 - [4.9.](https://github.com/Villeh8/KubernetesSubmissions/tree/4.9)
 - [4.10.](https://github.com/Villeh8/KubernetesSubmissions/tree/4.10)
+- [5.1.](https://github.com/Villeh8/KubernetesSubmissions/tree/5.1)
+
+## Chapter 6
 
 
 ## Exercise 3.5 – the project on GKE with Kustomize
@@ -459,3 +462,40 @@ The environments of the other branches (exercise 3.7) still work: the root `kust
 - A commit to main with a change in the code: the workflow builds the images and commits the tags to the configuration repository (`Staging: deploy ...`), and Argo CD deploys them to staging.
 - A tag: the workflow commits the tags to `overlays/production` (`Production: deploy ...`), and Argo CD deploys them to production.
 - A change of the configuration: a commit to the configuration repository, for example the number of replicas in `overlays/staging/kustomization.yaml`, is deployed without a build.
+## Exercise 5.1
+
+A custom resource `DummySite` and a controller that makes a copy of a website.
+
+- The CRD `dummysites.stable.dwk` (`dummysite/manifests/crd.yaml`) has the property `spec.website_url`, a web address.
+- The controller (`dummysite/controller/index.js`, Node.js without dependencies) watches the DummySites of all namespaces through the Kubernetes API. For every DummySite it fetches the page of `website_url` and creates, with server-side apply:
+  - a ConfigMap `dummysite-NAME-html` that holds the page as `index.html`
+  - a Deployment `dummysite-NAME` that runs nginx with the ConfigMap as its web root
+  - a Service `dummysite-NAME` in front of it
+- All three belong to the DummySite (owner reference), so deleting the DummySite deletes them. A changed `website_url` fetches the page again and updates the copy.
+- The controller runs in the namespace `dummysite` with a ServiceAccount, a ClusterRole (read the DummySites, create and patch ConfigMaps, Services and Deployments) and a ClusterRoleBinding. Its image `villeh8/dummysite-controller:5.1` is built by `.github/workflows/dummysite-controller.yaml`.
+
+### Run
+
+    kubectl apply -f dummysite/manifests/namespace.yaml -f dummysite/manifests/crd.yaml
+    kubectl wait --for=condition=Established crd/dummysites.stable.dwk --timeout=60s
+    kubectl apply -f dummysite/manifests/serviceaccount.yaml -f dummysite/manifests/clusterrole.yaml -f dummysite/manifests/clusterrolebinding.yaml
+    kubectl apply -f dummysite/manifests/deployment.yaml
+    kubectl apply -f dummysite/manifests/dummysite.yaml
+
+### Test
+
+    kubectl -n dummysite get dummysites,configmaps,deployments,services,pods
+    kubectl -n dummysite port-forward service/dummysite-example 8080:80
+    curl localhost:8080
+
+`dummysite.yaml` copies https://example.com/, and `wikipedia.yaml` copies https://en.wikipedia.org/wiki/Kubernetes. Deleting a DummySite removes its copy:
+
+    kubectl delete -f dummysite/manifests/dummysite.yaml
+    kubectl -n dummysite get configmaps,deployments,services
+
+### Notes
+
+- The copy gets a `<base>` tag with the address of the original page, so its stylesheets, scripts and images still load from the original website. The links inside the page also point to the original.
+- A ConfigMap holds at most 1 MiB, so the controller refuses pages bigger than 900 KiB.
+- The page is fetched when a DummySite is created or changed, not on a schedule.
+- The copy is only inside the cluster, the test uses `port-forward`.
