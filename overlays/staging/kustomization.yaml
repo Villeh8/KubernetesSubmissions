@@ -17,3 +17,7 @@ images:
 - name: PROJECT/TODO_CRONJOB
   newName: villeh8/todo-cronjob
   newTag: fe50cb21c49c8d0609d66354907f1da83ce37efc
+
+replicas:
+  - name: todo-backend-dep
+    count: 2
