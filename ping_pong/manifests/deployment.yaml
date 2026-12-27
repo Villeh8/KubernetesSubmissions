@@ -15,7 +15,7 @@ spec:
     spec:
       containers:
         - name: ping-pong
-          image: villeh8/ping-pong:3.4
+          image: villeh8/ping-pong:4.1
           envFrom:
             - configMapRef:
                 name: postgres-config
@@ -28,3 +28,11 @@ spec:
               value: postgres-svc
             - name: POSTGRES_PORT
               value: "5432"
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: 3000
+            initialDelaySeconds: 5
+            periodSeconds: 5
+            timeoutSeconds: 5
+            failureThreshold: 3

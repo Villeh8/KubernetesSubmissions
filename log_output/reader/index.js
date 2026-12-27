@@ -34,7 +34,37 @@ const getPongs = async () => {
   }
 }
 
+// Used by the readiness probe of Kubernetes: the container is ready when the Ping-pong app
+// answers with the number of pings. Unlike getPongs, this does not hide a failure.
+const checkPingPong = async () => {
+  let response
+  try {
+    response = await fetch(PING_PONG_URL, { signal: AbortSignal.timeout(3000) })
+  } catch (err) {
+    throw new Error(`cannot reach ${PING_PONG_URL}: ${err.cause?.code ?? err.message}`)
+  }
+  if (!response.ok) {
+    throw new Error(`${PING_PONG_URL} answered with status ${response.status}`)
+  }
+  if (Number.isNaN(Number.parseInt(await response.text(), 10))) {
+    throw new Error(`${PING_PONG_URL} did not answer with a number`)
+  }
+}
+
 const server = http.createServer(async (req, res) => {
+  // The readiness probe of Kubernetes. It writes nothing to the log, because Kubernetes asks every few seconds.
+  if (req.method === 'GET' && req.url === '/healthz') {
+    try {
+      await checkPingPong()
+      res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8' })
+      res.end('ok\n')
+    } catch (err) {
+      res.writeHead(503, { 'Content-Type': 'text/plain; charset=utf-8' })
+      res.end(`not ready: ${err.message}\n`)
+    }
+    return
+  }
+
   if (req.method !== 'GET' || (req.url !== '/' && req.url !== '/status')) {
     res.writeHead(404, { 'Content-Type': 'text/plain' })
     res.end('Not found\n')

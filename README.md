@@ -42,6 +42,11 @@
 - [3.10.](https://github.com/villeh8/KubernetesSubmissions/tree/3.10)
 - [3.11.](https://github.com/villeh8/KubernetesSubmissions/tree/3.11)
 - [3.12.](https://github.com/villeh8/KubernetesSubmissions/tree/3.12)
+
+## Chapter 5
+- [4.1.](https://github.com/villeh8/KubernetesSubmissions/tree/4.1)
+
+
 ## Exercise 3.5 – the project on GKE with Kustomize
 
 The whole project is deployed from the repository root. `kustomization.yaml` lists the manifests,
@@ -198,3 +203,18 @@ A workload's page in Kubernetes Engine > Workloads has a "Container logs" link t
 The picture shows the logs of todo-backend right after a new todo was created in the application:
 
 ![Cloud Logging, todo-backend logs when a todo is created](docs/images/3.12-todo-created-logs.png)
+
+## Exercise 4.1 – readiness probes
+
+Both apps have a `/healthz` endpoint that Kubernetes asks to find out if the pod is ready to get traffic.
+
+- Ping-pong (`ping_pong/index.js`): `/healthz` runs `SELECT 1` against Postgres. It answers 200 when the database answers and 503 when it does not.
+  The probe is in `ping_pong/manifests/deployment.yaml`.
+- Log output (`log_output/reader/index.js`): `/healthz` asks the Ping-pong app for the number of pings. It answers 200 when it gets the number and 503 when it does not.
+  The probe is in the reader container of the Deployment in `log_output/manifests/`.
+
+Both probes ask every 5 seconds, start after 5 seconds and wait at most 5 seconds for the answer. A pod that is not ready is taken out of its Service,
+but it is not restarted. The probe calls do not count as pings and are not written to the log.
+
+When the database is not there, the Ping-pong pod shows 0/1 and the Log output pod shows 1/2 (it has two containers and only the reader has a probe).
+When the database is started, they become 1/1 and 2/2 by themselves.

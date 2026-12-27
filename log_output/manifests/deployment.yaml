@@ -29,7 +29,7 @@ spec:
             - name: shared-logs
               mountPath: /usr/src/app/files
         - name: reader
-          image: villeh8/log-output-reader:2.5
+          image: villeh8/log-output-reader:4.1
           env:
             - name: PORT
               value: "3000"
@@ -46,3 +46,11 @@ spec:
             - name: config
               mountPath: /usr/src/app/config
               readOnly: true
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: 3000
+            initialDelaySeconds: 5
+            periodSeconds: 5
+            timeoutSeconds: 5
+            failureThreshold: 3

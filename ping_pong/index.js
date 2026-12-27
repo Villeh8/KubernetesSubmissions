@@ -94,7 +94,30 @@ const sendText = (res, status, text) => {
   res.end(text)
 }
 
+// Used by the readiness probe of Kubernetes: the app is ready when the database answers.
+// The table must have been created (so the app has been connected) and a new query must work now.
+const HEALTH_QUERY_TIMEOUT_MS = 2500
+
+const checkDatabase = async () => {
+  if (!databaseReady) {
+    throw new Error('the database is not ready yet')
+  }
+  await pool.query({ text: 'SELECT 1', query_timeout: HEALTH_QUERY_TIMEOUT_MS })
+}
+
 const server = http.createServer(async (req, res) => {
+  // The readiness probe of Kubernetes. It does not count as a ping and it writes nothing to the log,
+  // because Kubernetes asks every few seconds.
+  if (req.method === 'GET' && req.url === '/healthz') {
+    try {
+      await checkDatabase()
+      sendText(res, 200, 'ok\n')
+    } catch (err) {
+      sendText(res, 503, `not ready: ${err.message}\n`)
+    }
+    return
+  }
+
 
   const isPingPong = req.method === 'GET' && req.url === '/'
   const isPings = req.method === 'GET' && req.url === '/pings'
