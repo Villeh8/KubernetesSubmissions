@@ -49,6 +49,7 @@
 - [4.3.](https://github.com/villeh8/KubernetesSubmissions/tree/4.3)
 - [4.4.](https://github.com/villeh8/KubernetesSubmissions/tree/4.4)
 - [4.5.](https://github.com/Villeh8/KubernetesSubmissions/tree/4.5)
+- [4.7.](https://github.com/Villeh8/KubernetesSubmissions/tree/4.7)
 
 
 ## Exercise 3.5 – the project on GKE with Kustomize
@@ -317,3 +318,34 @@ and its text is crossed out.
 To try it (the address of the Gateway is in `kubectl get gateway project-gateway -n project`):
 
     curl -s -X PUT -H 'Content-Type: application/json' -d '{"done": true}' http://GATEWAY_ADDRESS/todos/1
+## Exercise 4.7
+
+The Log output application is deployed with GitOps. Argo CD keeps the namespace `exercises` in the state that is in git, so a commit is all it takes to update the application.
+
+    git push
+      -> GitHub Actions: builds the writer and the reader image (the tag is the commit SHA), pushes them to Docker Hub
+         and commits the new tags to log_output/manifests/kustomization.yaml
+      -> Argo CD (looks at git every 3 minutes) pulls log_output/manifests from main and syncs it to the namespace exercises
+
+### What is in the repository
+
+- `log_output/manifests/kustomization.yaml` lists the manifests of the app and the tags of its two images. The workflow keeps the tags up to date.
+- `.github/workflows/log-output.yaml` builds and pushes the images when the code in `log_output/reader` or `log_output/writer` changes on main, and commits the new tags. It needs the secrets `DOCKERHUB_USERNAME` and `DOCKERHUB_TOKEN`.
+- `log_output/argocd/application.yaml` is the Argo CD Application: path `log_output/manifests` of the branch main, destination namespace `exercises`, automatic sync with prune and self heal.
+- The Gateway and the HTTPRoute of the namespace `exercises` are shared with Ping-pong and are not part of this application.
+
+### Set up
+
+    kubectl create namespace argocd
+    kubectl apply -n argocd --server-side --force-conflicts -f https://raw.githubusercontent.com/argoproj/argo-cd/stable/manifests/install.yaml
+    kubectl rollout status deployment/argocd-server -n argocd
+    kubectl apply -f log_output/argocd/application.yaml
+    kubectl get applications -n argocd
+
+The UI is reached with `kubectl port-forward svc/argocd-server -n argocd 8080:443` and https://localhost:8080 (user `admin`, the password is in the Secret `argocd-initial-admin-secret`).
+
+### Test
+
+- A change of the configuration: `replicas: 2` in `log_output/manifests/deployment.yaml`, commit and push. Argo CD scales the Deployment by itself, `kubectl get pods -n exercises` shows two Log output pods. Then it is changed back to 1.
+- A change of the code: the workflow builds the images, commits the new tags and Argo CD rolls them out. `kubectl get deployment log-output-dep -n exercises -o jsonpath='{.spec.template.spec.containers[*].image}'` shows the commit SHA as the tag of both images.
+- A change made by hand is undone: `kubectl scale deployment log-output-dep -n exercises --replicas=3` is set back by Argo CD (self heal).

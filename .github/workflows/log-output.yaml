@@ -1,0 +1,79 @@
+name: Release Log output
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - log_output/reader/**
+      - log_output/writer/**
+      - .github/workflows/log-output.yaml
+  # Can also be started by hand: gh workflow run log-output.yaml
+  workflow_dispatch:
+
+# The workflow commits the new image tags back to the repository
+permissions:
+  contents: write
+
+# One release at a time, so two runs never push at the same moment
+concurrency:
+  group: log-output-release
+  cancel-in-progress: false
+
+env:
+  WRITER_IMAGE: villeh8/log-output-writer
+  READER_IMAGE: villeh8/log-output-reader
+
+jobs:
+  build-publish-release:
+    name: Build, Push, Release
+    # Argo CD follows main, so only main is released
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Login to Docker Hub
+        uses: docker/login-action@v4
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      # The tag of the images is the commit SHA, so every version has a tag of its own
+      - name: Build
+        run: |-
+          docker build --tag "$WRITER_IMAGE:$GITHUB_SHA" ./log_output/writer
+          docker build --tag "$READER_IMAGE:$GITHUB_SHA" ./log_output/reader
+
+      - name: Publish
+        run: |-
+          docker push "$WRITER_IMAGE:$GITHUB_SHA"
+          docker push "$READER_IMAGE:$GITHUB_SHA"
+
+      # Argo CD deploys what is in git, so the new tags are committed to log_output/manifests/kustomization.yaml.
+      # The commit is made on top of the latest main, and is tried again if somebody pushed in the meantime.
+      - name: Commit the new image tags
+        run: |-
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          for attempt in 1 2 3; do
+            git fetch origin main
+            git checkout -B main origin/main
+            (cd log_output/manifests && kustomize edit set image \
+              "$WRITER_IMAGE=$WRITER_IMAGE:$GITHUB_SHA" \
+              "$READER_IMAGE=$READER_IMAGE:$GITHUB_SHA")
+            git add log_output/manifests/kustomization.yaml
+            if git diff --cached --quiet; then
+              echo "The image tags are up to date already"
+              exit 0
+            fi
+            git commit -m "Log output: deploy ${GITHUB_SHA::7}"
+            if git push origin main; then
+              exit 0
+            fi
+            echo "The push was rejected (attempt $attempt), trying again"
+          done
+          echo "::error::Could not push the new image tags"
+          exit 1
