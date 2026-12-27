@@ -47,6 +47,7 @@
 - [4.1.](https://github.com/villeh8/KubernetesSubmissions/tree/4.1)
 - [4.2.](https://github.com/villeh8/KubernetesSubmissions/tree/4.2)
 - [4.3.](https://github.com/villeh8/KubernetesSubmissions/tree/4.3)
+- [4.4.](https://github.com/villeh8/KubernetesSubmissions/tree/4.4)
 
 
 ## Exercise 3.5 – the project on GKE with Kustomize
@@ -260,3 +261,39 @@ The query that shows the number of pods created by StatefulSets in the namespace
 
 `kube_pod_info` has one series for each pod. Its label `created_by_kind` tells what kind of object created the pod, so
 `created_by_kind="StatefulSet"` keeps only the pods of StatefulSets, and `count` counts them. The value is 1.
+
+## Exercise 4.4 – a canary release of Ping-pong
+
+Ping-pong is an Argo Rollout now, not a Deployment (`ping_pong/manifests/rollout.yaml`, two replicas). An update goes in two steps:
+one of the two pods is replaced with the new version, and then the analysis `cpu-usage` runs. The analysis is the AnalysisTemplate in
+`ping_pong/manifests/analysistemplate.yaml`. If it passes, the update goes on to the other pod. If it fails, the update is aborted,
+the new pod is removed and the old version keeps running.
+
+The analysis asks Prometheus (the one from exercise 4.3) for the sum of the CPU usage rate of all containers in the `exercises` namespace:
+
+    sum(rate(container_cpu_usage_seconds_total{namespace="exercises", container!="", container!="POD"}[5m]))
+
+The limit is hardcoded: the result must stay under 0.2 CPU cores. There are 5 checks one minute apart, the first one after waiting 1 minute,
+so the analysis takes 5 minutes. One check above the limit fails the analysis (`failureLimit: 0`).
+If the query finds no data, the check fails as well, so a broken measurement never lets an update through.
+
+To try it, the limit was first set to a value that is too low (`result < 0.0001`) with `kubectl patch analysistemplate`, and the image
+was changed to a new tag. The update was stopped, and the pods stayed on the old version. Then the limit of the file (0.2) was applied again
+and the image was changed to another new tag. This time the analysis passed and both pods moved to the new version.
+
+With the limit too low, the update was aborted and the pods stayed on the old image:
+
+    Rollout: Progressing  more replicas need to be updated
+    AnalysisRun ping-pong-dep-f995479bc-2-1: Running, measured: 
+    NAME                             IMAGE
+    ping-pong-dep-848fb5c49f-75wml   villeh8/ping-pong:4.1
+    ping-pong-dep-f995479bc-52xz2    villeh8/ping-pong:4.4-low
+
+With the limit 0.2, the analysis passed and the pods moved to the new image:
+
+    Rollout: Progressing
+    AnalysisRun ping-pong-dep-7d844fdb9d-3-1: Running, measured: 
+    AnalysisRun ping-pong-dep-f995479bc-2-1: Successful, measured: 
+    NAME                             IMAGE
+    ping-pong-dep-7d844fdb9d-fgjfw   villeh8/ping-pong:4.4
+    ping-pong-dep-848fb5c49f-75wml   villeh8/ping-pong:4.1

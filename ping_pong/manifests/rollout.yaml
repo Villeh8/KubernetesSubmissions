@@ -1,10 +1,19 @@
-apiVersion: apps/v1
-kind: Deployment
+apiVersion: argoproj.io/v1alpha1
+kind: Rollout
 metadata:
   namespace: exercises
   name: ping-pong-dep
 spec:
-  replicas: 1
+  replicas: 2
+  strategy:
+    canary:
+      steps:
+        # One of the pods is replaced first. Then the CPU usage of the namespace is watched for 5 minutes
+        # (the analysis). If the analysis fails, the update is stopped and the old version keeps running.
+        - setWeight: 50
+        - analysis:
+            templates:
+              - templateName: cpu-usage
   selector:
     matchLabels:
       app: ping-pong
@@ -15,7 +24,7 @@ spec:
     spec:
       containers:
         - name: ping-pong
-          image: villeh8/ping-pong:4.1
+          image: villeh8/ping-pong:4.4
           envFrom:
             - configMapRef:
                 name: postgres-config

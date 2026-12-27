@@ -1,0 +1,27 @@
+# The check that decides if an update of Ping-pong may go on (exercise 4.4).
+# It asks Prometheus how much CPU all the containers of the namespace use, as the sum of the usage rate
+# over the last 5 minutes, in cores. There are 5 checks one minute apart, the first one after waiting
+# for 1 minute, so the analysis takes 5 minutes. If a check finds more than the limit
+# (failureLimit 0 means that one is enough), the analysis fails and the update is stopped.
+apiVersion: argoproj.io/v1alpha1
+kind: AnalysisTemplate
+metadata:
+  namespace: exercises
+  name: cpu-usage
+spec:
+  metrics:
+    - name: cpu-usage
+      initialDelay: 1m
+      interval: 1m
+      count: 5
+      failureLimit: 0
+      # The hardcoded limit, in CPU cores for the whole namespace. If the query finds no data at all,
+      # the result is NaN, the condition is false, and the update is stopped as well.
+      successCondition: result < 0.2
+      provider:
+        prometheus:
+          address: http://prom-prometheus-server.monitoring.svc.cluster.local:80
+          query: |
+            scalar(
+              sum(rate(container_cpu_usage_seconds_total{namespace="exercises", container!="", container!="POD"}[5m]))
+            )
