@@ -6,11 +6,11 @@ on:
     tags:
       - "**"
 
-# The workflow writes the branch production
+# This repository is only read. The tags are written to the configuration repository with a deploy key
 permissions:
-  contents: write
+  contents: read
 
-# One run at a time
+# One run at a time, so two runs never push at the same moment
 concurrency:
   group: project-production
   cancel-in-progress: false
@@ -28,7 +28,7 @@ jobs:
 
     steps:
       # A tag push checks out the tagged commit
-      - name: Checkout
+      - name: Checkout the code
         uses: actions/checkout@v6
 
       - name: Login to Docker Hub
@@ -50,17 +50,38 @@ jobs:
           docker push "$BACKEND_IMAGE:$GITHUB_SHA"
           docker push "$CRONJOB_IMAGE:$GITHUB_SHA"
 
-      # Argo CD deploys the branch production: the tagged commit with the new image tags on top of it.
-      # So production changes only when a tag is made, whatever happens on main. The branch belongs to
-      # this workflow, it is replaced every time, so the push is a forced one.
-      - name: Write the branch production
+      - name: Checkout the configuration
+        uses: actions/checkout@v6
+        with:
+          repository: Villeh8/KubernetesProjectConfig
+          ref: main
+          ssh-key: ${{ secrets.CONFIG_DEPLOY_KEY }}
+          path: config
+
+      # Argo CD deploys what is in the configuration repository, so the new tags are committed there,
+      # to the production overlay. Staging is not touched.
+      - name: Commit the new image tags to the configuration
+        working-directory: config
         run: |-
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          (cd overlays/production && kustomize edit set image \
-            "PROJECT/TODO_APP=$APP_IMAGE:$GITHUB_SHA" \
-            "PROJECT/TODO_BACKEND=$BACKEND_IMAGE:$GITHUB_SHA" \
-            "PROJECT/TODO_CRONJOB=$CRONJOB_IMAGE:$GITHUB_SHA")
-          git add overlays/production/kustomization.yaml
-          git commit --allow-empty -m "Production: deploy $GITHUB_REF_NAME (${GITHUB_SHA::7})"
-          git push --force origin HEAD:refs/heads/production
+          for attempt in 1 2 3; do
+            git fetch origin main
+            git checkout -B main origin/main
+            (cd overlays/production && kustomize edit set image \
+              "PROJECT/TODO_APP=$APP_IMAGE:$GITHUB_SHA" \
+              "PROJECT/TODO_BACKEND=$BACKEND_IMAGE:$GITHUB_SHA" \
+              "PROJECT/TODO_CRONJOB=$CRONJOB_IMAGE:$GITHUB_SHA")
+            git add overlays/production/kustomization.yaml
+            if git diff --cached --quiet; then
+              echo "The image tags are up to date already"
+              exit 0
+            fi
+            git commit -m "Production: deploy $GITHUB_REF_NAME (${GITHUB_SHA::7} of $GITHUB_REPOSITORY)"
+            if git push origin main; then
+              exit 0
+            fi
+            echo "The push was rejected (attempt $attempt), trying again"
+          done
+          echo "::error::Could not push the new image tags"
+          exit 1

@@ -3,25 +3,9 @@ kind: Kustomization
 
 namespace: project
 
+# The manifests are in the configuration repository. This is the base of the environments of the branches
 resources:
-- project/namespace.yaml
-- project/gateway.yaml
-- project/route.yaml
-- todo_app/manifests/configmap.yaml
-- persistentvolumes/persistentvolumeclaim.yaml
-- todo_app/manifests/service.yaml
-- todo_app/manifests/deployment.yaml
-- todo_backend/manifests/configmap.yaml
-- todo_backend/manifests/db-configmap.yaml
-- todo_backend/manifests/db-statefulset.yaml
-- todo_backend/manifests/service.yaml
-- todo_backend/manifests/deployment.yaml
-- todo_backend/manifests/healthcheck.yaml
-- todo_cronjob/manifests/configmap.yaml
-- todo_cronjob/manifests/cronjob.yaml
-- todo_backup/manifests/cronjob.yaml
-- todo_backup/manifests/serviceaccount.yaml
-- todo_backup/manifests/configmap.yaml
+  - https://github.com/Villeh8/KubernetesProjectConfig//base?ref=main
 
 images:
 - name: PROJECT/TODO_APP

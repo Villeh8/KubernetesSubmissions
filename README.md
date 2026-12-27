@@ -52,6 +52,7 @@
 - [4.7.](https://github.com/Villeh8/KubernetesSubmissions/tree/4.7)
 - [4.8.](https://github.com/Villeh8/KubernetesSubmissions/tree/4.8)
 - [4.9.](https://github.com/Villeh8/KubernetesSubmissions/tree/4.9)
+- [4.10.](https://github.com/Villeh8/KubernetesSubmissions/tree/4.10)
 
 
 ## Exercise 3.5 – the project on GKE with Kustomize
@@ -430,3 +431,31 @@ The production application is created after the first tag, because the branch pr
 - A commit to main: the workflow commits new tags (`git log` shows `Staging: deploy ...`), Argo CD syncs and `kubectl get pods -n staging` shows the new pods. A change of a manifest alone is deployed by Argo CD without a build: two backend replicas in `overlays/staging/kustomization.yaml` scaled only staging.
 - A tag: `gh release create` makes the tag, the workflow writes the branch production and Argo CD syncs the namespace production, `kubectl get pods -n production`.
 - No backup in staging: `kubectl get cronjob -n staging` has no `todo-db-backup`, `kubectl get cronjob -n production` has it.
+## Exercise 4.10
+
+The code and the configuration of the project are in different repositories:
+
+- code: this repository. The source code and the Dockerfiles of `todo_app`, `todo_backend` and `todo_cronjob`, and the workflows that build the images.
+- configuration: [KubernetesProjectConfig](https://github.com/Villeh8/KubernetesProjectConfig). All the Kubernetes manifests of the project, the two environments as kustomize overlays, and the two Argo CD applications.
+
+    code repository                                    configuration repository                         cluster
+    commit to main -> project-staging.yaml builds   -> commit of the new tags to overlays/staging    -> Argo CD syncs the namespace staging
+    tag            -> project-production.yaml builds -> commit of the new tags to overlays/production -> Argo CD syncs the namespace production
+
+The Argo CD applications follow only the configuration repository. A change of the configuration itself (replicas, resources, environment variables) is a commit to that repository, and nothing needs to be built for it.
+
+### How the code repository changes the configuration
+
+The workflows check out the configuration repository with a deploy key, and commit the new image tags to it. A deploy key is an SSH key that works for one repository only: its public part is the deploy key of the configuration repository (with write access), and its private part is the secret `CONFIG_DEPLOY_KEY` of this repository. The key is not in git, and this repository itself is only read by the workflows. The configuration repository is public, so Argo CD needs no credentials to read it.
+
+### What moved
+
+The folders `base`, `overlays`, `project`, `todo_backup` and the `manifests` folders of the three apps, and the Argo CD applications (`argocd/` in the configuration repository). The tags of the earlier exercises show them in this repository.
+
+The environments of the other branches (exercise 3.7) still work: the root `kustomization.yaml` takes the manifests from the main branch of the configuration repository (a remote base), and `main.yaml` deploys them as before with the code of the branch.
+
+### Test
+
+- A commit to main with a change in the code: the workflow builds the images and commits the tags to the configuration repository (`Staging: deploy ...`), and Argo CD deploys them to staging.
+- A tag: the workflow commits the tags to `overlays/production` (`Production: deploy ...`), and Argo CD deploys them to production.
+- A change of the configuration: a commit to the configuration repository, for example the number of replicas in `overlays/staging/kustomization.yaml`, is deployed without a build.

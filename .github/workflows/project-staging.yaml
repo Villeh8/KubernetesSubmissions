@@ -4,21 +4,18 @@ on:
   push:
     branches:
       - main
-    # Only the code. A change of a manifest needs no new image, Argo CD deploys it as it is.
+    # Only the code. The manifests are in the configuration repository
     paths:
       - todo_app/**
-      - "!todo_app/manifests/**"
       - todo_backend/**
-      - "!todo_backend/manifests/**"
       - todo_cronjob/**
-      - "!todo_cronjob/manifests/**"
       - .github/workflows/project-staging.yaml
   # Can also be started by hand: gh workflow run project-staging.yaml
   workflow_dispatch:
 
-# The workflow commits the new image tags back to the repository
+# This repository is only read. The tags are written to the configuration repository with a deploy key
 permissions:
-  contents: write
+  contents: read
 
 # One run at a time, so two runs never push at the same moment
 concurrency:
@@ -38,7 +35,7 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Checkout
+      - name: Checkout the code
         uses: actions/checkout@v6
 
       - name: Login to Docker Hub
@@ -60,9 +57,19 @@ jobs:
           docker push "$BACKEND_IMAGE:$GITHUB_SHA"
           docker push "$CRONJOB_IMAGE:$GITHUB_SHA"
 
-      # Argo CD deploys what is in git, so the new tags are committed to the staging overlay.
+      # The deploy key of the configuration repository is the secret CONFIG_DEPLOY_KEY, it can write only there
+      - name: Checkout the configuration
+        uses: actions/checkout@v6
+        with:
+          repository: Villeh8/KubernetesProjectConfig
+          ref: main
+          ssh-key: ${{ secrets.CONFIG_DEPLOY_KEY }}
+          path: config
+
+      # Argo CD deploys what is in the configuration repository, so the new tags are committed there.
       # The commit is made on top of the latest main, and is tried again if somebody pushed in the meantime.
-      - name: Commit the new image tags
+      - name: Commit the new image tags to the configuration
+        working-directory: config
         run: |-
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
@@ -78,7 +85,7 @@ jobs:
               echo "The image tags are up to date already"
               exit 0
             fi
-            git commit -m "Staging: deploy ${GITHUB_SHA::7}"
+            git commit -m "Staging: deploy ${GITHUB_SHA::7} of $GITHUB_REPOSITORY"
             if git push origin main; then
               exit 0
             fi
