@@ -1,20 +1,19 @@
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:
-  name: project
+  name: project-production
   namespace: argocd
 spec:
   project: default
   source:
     repoURL: https://github.com/Villeh8/KubernetesSubmissions.git
-    targetRevision: main
-    # The folder of the root kustomization.yaml, the tags of the images in it are kept up to date by the workflow
-    path: .
+    # The branch that project-production.yaml writes for every tag
+    targetRevision: production
+    path: overlays/production
   destination:
     server: https://kubernetes.default.svc
-    namespace: project
+    namespace: production
   syncPolicy:
     automated:
-      # What is removed from git is removed from the cluster, and a change made by hand is undone
       prune: true
       selfHeal: true

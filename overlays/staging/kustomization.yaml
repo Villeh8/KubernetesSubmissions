@@ -1,0 +1,19 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+# Staging follows the branch main. The tags in images: are written by .github/workflows/project-staging.yaml
+namespace: staging
+
+resources:
+  - ../../base
+
+images:
+  - name: PROJECT/TODO_APP
+    newName: villeh8/todo-app
+    newTag: "da596fe2274bf1cf6b7bd2ad8db7d9cb22344a65"
+  - name: PROJECT/TODO_BACKEND
+    newName: villeh8/todo-backend
+    newTag: "da596fe2274bf1cf6b7bd2ad8db7d9cb22344a65"
+  - name: PROJECT/TODO_CRONJOB
+    newName: villeh8/todo-cronjob
+    newTag: "da596fe2274bf1cf6b7bd2ad8db7d9cb22344a65"

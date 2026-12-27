@@ -41,7 +41,7 @@ jobs:
             NAMESPACE=project
           else
             case "$BRANCH" in
-              project|exercises|monitoring|default|kube-*|gke-*|gmp-*)
+              project|staging|production|argocd|argo-rollouts|exercises|monitoring|default|kube-*|gke-*|gmp-*)
                 echo "::error::The branch name $BRANCH is reserved for another namespace, rename the branch"
                 exit 1 ;;
             esac

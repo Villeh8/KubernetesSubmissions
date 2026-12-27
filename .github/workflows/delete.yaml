@@ -34,7 +34,7 @@ jobs:
       - name: Choose the namespace
         run: |
           case "$BRANCH" in
-            main|project|exercises|monitoring|default|kube-*|gke-*|gmp-*)
+            main|project|staging|production|argocd|argo-rollouts|exercises|monitoring|default|kube-*|gke-*|gmp-*)
               echo "::notice::The branch $BRANCH has no environment of its own, nothing to delete"
               exit 0 ;;
           esac

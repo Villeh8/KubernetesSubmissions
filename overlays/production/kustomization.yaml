@@ -1,0 +1,22 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+# Production follows the branch production, which .github/workflows/project-production.yaml writes for
+# every tag. The tags in images: are replaced there, on the branch production only.
+# Only production has the backup of the database (todo_backup), staging does not
+namespace: production
+
+resources:
+  - ../../base
+  - ../../todo_backup/manifests
+
+images:
+  - name: PROJECT/TODO_APP
+    newName: villeh8/todo-app
+    newTag: "da596fe2274bf1cf6b7bd2ad8db7d9cb22344a65"
+  - name: PROJECT/TODO_BACKEND
+    newName: villeh8/todo-backend
+    newTag: "da596fe2274bf1cf6b7bd2ad8db7d9cb22344a65"
+  - name: PROJECT/TODO_CRONJOB
+    newName: villeh8/todo-cronjob
+    newTag: "da596fe2274bf1cf6b7bd2ad8db7d9cb22344a65"

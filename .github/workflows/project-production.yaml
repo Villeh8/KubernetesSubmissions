@@ -1,0 +1,66 @@
+name: Deploy project to production
+
+# Every tag, such as the tag of a GitHub release
+on:
+  push:
+    tags:
+      - "**"
+
+# The workflow writes the branch production
+permissions:
+  contents: write
+
+# One run at a time
+concurrency:
+  group: project-production
+  cancel-in-progress: false
+
+env:
+  APP_IMAGE: villeh8/todo-app
+  BACKEND_IMAGE: villeh8/todo-backend
+  CRONJOB_IMAGE: villeh8/todo-cronjob
+
+jobs:
+  build-publish-deploy:
+    name: Build, Push, Deploy to production
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+
+    steps:
+      # A tag push checks out the tagged commit
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Login to Docker Hub
+        uses: docker/login-action@v4
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      # The images are built from the tagged commit, the tag of the images is the commit SHA
+      - name: Build
+        run: |-
+          docker build --tag "$APP_IMAGE:$GITHUB_SHA" ./todo_app
+          docker build --tag "$BACKEND_IMAGE:$GITHUB_SHA" ./todo_backend
+          docker build --tag "$CRONJOB_IMAGE:$GITHUB_SHA" ./todo_cronjob
+
+      - name: Publish
+        run: |-
+          docker push "$APP_IMAGE:$GITHUB_SHA"
+          docker push "$BACKEND_IMAGE:$GITHUB_SHA"
+          docker push "$CRONJOB_IMAGE:$GITHUB_SHA"
+
+      # Argo CD deploys the branch production: the tagged commit with the new image tags on top of it.
+      # So production changes only when a tag is made, whatever happens on main. The branch belongs to
+      # this workflow, it is replaced every time, so the push is a forced one.
+      - name: Write the branch production
+        run: |-
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          (cd overlays/production && kustomize edit set image \
+            "PROJECT/TODO_APP=$APP_IMAGE:$GITHUB_SHA" \
+            "PROJECT/TODO_BACKEND=$BACKEND_IMAGE:$GITHUB_SHA" \
+            "PROJECT/TODO_CRONJOB=$CRONJOB_IMAGE:$GITHUB_SHA")
+          git add overlays/production/kustomization.yaml
+          git commit --allow-empty -m "Production: deploy $GITHUB_REF_NAME (${GITHUB_SHA::7})"
+          git push --force origin HEAD:refs/heads/production

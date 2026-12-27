@@ -51,6 +51,7 @@
 - [4.5.](https://github.com/Villeh8/KubernetesSubmissions/tree/4.5)
 - [4.7.](https://github.com/Villeh8/KubernetesSubmissions/tree/4.7)
 - [4.8.](https://github.com/Villeh8/KubernetesSubmissions/tree/4.8)
+- [4.9.](https://github.com/Villeh8/KubernetesSubmissions/tree/4.9)
 
 
 ## Exercise 3.5 – the project on GKE with Kustomize
@@ -381,3 +382,51 @@ Argo CD is installed as in exercise 4.7, then:
 - A change of the configuration: `replicas: 2` in `todo_backend/manifests/deployment.yaml`, commit and push. Argo CD scales the backend by itself, `kubectl get pods -n project -l app=todo-backend` shows two pods. Then it is changed back to 1.
 - A change of the code: the workflow builds the images, commits the new tags and Argo CD rolls them out. `kubectl get deployment todo-backend-dep -n project -o jsonpath='{.spec.template.spec.containers[0].image}'` shows the commit SHA as the tag.
 - A change made by hand is undone: `kubectl scale deployment todo-backend-dep -n project --replicas=3` is set back by Argo CD (self heal).
+## Exercise 4.9
+
+The project runs in two environments in the same cluster, each in a namespace of its own. Both are deployed with Argo CD, nobody runs `kubectl apply` for them.
+
+- staging, the namespace `staging`: every commit to the branch main
+- production, the namespace `production`: every tagged commit, such as the tag of a GitHub release
+
+    commit to main -> project-staging.yaml builds the three images (the tag is the commit SHA), pushes them to Docker Hub
+                      and commits the tags to overlays/staging/kustomization.yaml
+                   -> the Argo CD application project-staging (branch main, path overlays/staging) syncs the namespace staging
+
+    tag            -> project-production.yaml builds the images from the tagged commit, pushes them to Docker Hub
+                      and writes the branch production: the tagged commit plus one commit with the tags in overlays/production/kustomization.yaml
+                   -> the Argo CD application project-production (branch production, path overlays/production) syncs the namespace production
+
+Production follows a branch that only the tag workflow writes, so it changes only when a tag is made. A commit to main never reaches production.
+
+### Files
+
+- `base/kustomization.yaml` lists what the environments have in common: the app, the backend, the database, the cronjob and the gateway. Every folder of manifests has a small `kustomization.yaml`, because a kustomization cannot reach files outside its own folder.
+- `overlays/staging/kustomization.yaml` is the base in the namespace `staging`.
+- `overlays/production/kustomization.yaml` is the base in the namespace `production`, and it adds `todo_backup/manifests`, the backup of the database to Cloud Storage. Staging has no backup.
+- `.github/workflows/project-staging.yaml` and `.github/workflows/project-production.yaml` build the images and write the tags, as in the diagram above.
+- `project/argocd/staging.yaml` and `project/argocd/production.yaml` are the two Argo CD applications (automatic sync, prune and self heal).
+- The root `kustomization.yaml` is still what `main.yaml` deploys for the other branches (exercise 3.7). The names `staging`, `production` and `argocd` are reserved there, so a branch cannot take over an environment, or delete it.
+- Exercise 4.6 (the broadcaster) was not done, so there is no broadcaster in the project. The backup is the only difference between the environments.
+
+### Secrets
+
+Secrets are not in git and Argo CD does not manage them, they are created once in each namespace:
+
+    kubectl create secret generic todo-db-secret -n staging --from-literal=POSTGRES_PASSWORD="$(openssl rand -hex 16)"
+    kubectl create secret generic todo-db-secret -n production --from-literal=POSTGRES_PASSWORD="$(openssl rand -hex 16)"
+
+The backup uses Workload Identity, and the permission to write to the bucket is given to a ServiceAccount of one namespace, so the ServiceAccount `todo-backup` of the namespace `production` has been given it.
+
+### Set up
+
+    kubectl apply -f project/argocd/staging.yaml
+    kubectl apply -f project/argocd/production.yaml
+
+The production application is created after the first tag, because the branch production exists only after that.
+
+### Test
+
+- A commit to main: the workflow commits new tags (`git log` shows `Staging: deploy ...`), Argo CD syncs and `kubectl get pods -n staging` shows the new pods. A change of a manifest alone is deployed by Argo CD without a build: two backend replicas in `overlays/staging/kustomization.yaml` scaled only staging.
+- A tag: `gh release create` makes the tag, the workflow writes the branch production and Argo CD syncs the namespace production, `kubectl get pods -n production`.
+- No backup in staging: `kubectl get cronjob -n staging` has no `todo-db-backup`, `kubectl get cronjob -n production` has it.

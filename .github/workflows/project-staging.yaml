@@ -1,4 +1,4 @@
-name: Release project (GitOps)
+name: Deploy project to staging
 
 on:
   push:
@@ -12,17 +12,17 @@ on:
       - "!todo_backend/manifests/**"
       - todo_cronjob/**
       - "!todo_cronjob/manifests/**"
-      - .github/workflows/project-gitops.yaml
-  # Can also be started by hand: gh workflow run project-gitops.yaml
+      - .github/workflows/project-staging.yaml
+  # Can also be started by hand: gh workflow run project-staging.yaml
   workflow_dispatch:
 
 # The workflow commits the new image tags back to the repository
 permissions:
   contents: write
 
-# One release at a time, so two runs never push at the same moment
+# One run at a time, so two runs never push at the same moment
 concurrency:
-  group: project-gitops
+  group: project-staging
   cancel-in-progress: false
 
 env:
@@ -31,9 +31,9 @@ env:
   CRONJOB_IMAGE: villeh8/todo-cronjob
 
 jobs:
-  build-publish-release:
-    name: Build, Push, Release
-    # Argo CD follows main, so only main is released here. The other branches are deployed by main.yaml.
+  build-publish-deploy:
+    name: Build, Push, Deploy to staging
+    # Staging follows main. The other branches are deployed by main.yaml
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
 
@@ -60,7 +60,7 @@ jobs:
           docker push "$BACKEND_IMAGE:$GITHUB_SHA"
           docker push "$CRONJOB_IMAGE:$GITHUB_SHA"
 
-      # Argo CD deploys what is in git, so the new tags are committed to kustomization.yaml.
+      # Argo CD deploys what is in git, so the new tags are committed to the staging overlay.
       # The commit is made on top of the latest main, and is tried again if somebody pushed in the meantime.
       - name: Commit the new image tags
         run: |-
@@ -69,16 +69,16 @@ jobs:
           for attempt in 1 2 3; do
             git fetch origin main
             git checkout -B main origin/main
-            kustomize edit set image \
+            (cd overlays/staging && kustomize edit set image \
               "PROJECT/TODO_APP=$APP_IMAGE:$GITHUB_SHA" \
               "PROJECT/TODO_BACKEND=$BACKEND_IMAGE:$GITHUB_SHA" \
-              "PROJECT/TODO_CRONJOB=$CRONJOB_IMAGE:$GITHUB_SHA"
-            git add kustomization.yaml
+              "PROJECT/TODO_CRONJOB=$CRONJOB_IMAGE:$GITHUB_SHA")
+            git add overlays/staging/kustomization.yaml
             if git diff --cached --quiet; then
               echo "The image tags are up to date already"
               exit 0
             fi
-            git commit -m "Project: deploy ${GITHUB_SHA::7}"
+            git commit -m "Staging: deploy ${GITHUB_SHA::7}"
             if git push origin main; then
               exit 0
             fi
