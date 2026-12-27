@@ -45,7 +45,8 @@
 
 ## Chapter 5
 - [4.1.](https://github.com/villeh8/KubernetesSubmissions/tree/4.1)
-- [4.2.](https://github.com/Villeh8/KubernetesSubmissions/tree/4.2)
+- [4.2.](https://github.com/villeh8/KubernetesSubmissions/tree/4.2)
+- [4.3.](https://github.com/villeh8/KubernetesSubmissions/tree/4.3)
 
 
 ## Exercise 3.5 – the project on GKE with Kustomize
@@ -246,3 +247,16 @@ To try the probes:
     kubectl get po -n project -w
     kubectl scale statefulset todo-db-stset -n project --replicas=1
     kubectl describe pod -n project -l app=todo-app | grep -i liveness
+
+## Exercise 4.3 – a Prometheus query for StatefulSet pods
+
+Prometheus runs in the `monitoring` namespace (installed with Helm, release `prom`). The web UI is reached with a port-forward through the Service:
+
+    kubectl port-forward svc/prom-prometheus-server -n monitoring 9090:80
+
+The query that shows the number of pods created by StatefulSets in the namespace:
+
+    count(kube_pod_info{namespace="monitoring", created_by_kind="StatefulSet"})
+
+`kube_pod_info` has one series for each pod. Its label `created_by_kind` tells what kind of object created the pod, so
+`created_by_kind="StatefulSet"` keeps only the pods of StatefulSets, and `count` counts them. The value is 1.
