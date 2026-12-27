@@ -5,6 +5,8 @@ on:
     # Every branch, but not tags (a release tag like 3.7 does not start a run)
     branches:
       - "**"
+      # main is not deployed from here: project-gitops.yaml builds it and Argo CD deploys it
+      - "!main"
 
 permissions:
   contents: read

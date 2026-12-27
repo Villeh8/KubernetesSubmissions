@@ -50,6 +50,7 @@
 - [4.4.](https://github.com/villeh8/KubernetesSubmissions/tree/4.4)
 - [4.5.](https://github.com/Villeh8/KubernetesSubmissions/tree/4.5)
 - [4.7.](https://github.com/Villeh8/KubernetesSubmissions/tree/4.7)
+- [4.8.](https://github.com/Villeh8/KubernetesSubmissions/tree/4.8)
 
 
 ## Exercise 3.5 – the project on GKE with Kustomize
@@ -349,3 +350,34 @@ The UI is reached with `kubectl port-forward svc/argocd-server -n argocd 8080:44
 - A change of the configuration: `replicas: 2` in `log_output/manifests/deployment.yaml`, commit and push. Argo CD scales the Deployment by itself, `kubectl get pods -n exercises` shows two Log output pods. Then it is changed back to 1.
 - A change of the code: the workflow builds the images, commits the new tags and Argo CD rolls them out. `kubectl get deployment log-output-dep -n exercises -o jsonpath='{.spec.template.spec.containers[*].image}'` shows the commit SHA as the tag of both images.
 - A change made by hand is undone: `kubectl scale deployment log-output-dep -n exercises --replicas=3` is set back by Argo CD (self heal).
+## Exercise 4.8
+
+The project is deployed with GitOps too. Argo CD keeps the namespace `project` in the state that is in git, so a commit to main is all it takes to update the application. Only the branch main is deployed this way. The other branches still get an environment of their own from `main.yaml`, as in exercise 3.7.
+
+    git push to main
+      -> GitHub Actions (project-gitops.yaml): builds the three images (the tag is the commit SHA), pushes them to Docker Hub
+         and commits the new tags to kustomization.yaml in the root of the repository
+      -> Argo CD (looks at git every 3 minutes) pulls the root kustomization.yaml from main and syncs it to the namespace project
+
+### What is in the repository
+
+- `.github/workflows/project-gitops.yaml` runs on a push to main that changes the code in `todo_app`, `todo_backend` or `todo_cronjob`. A change of a manifest needs no new image, Argo CD deploys it as it is. It needs the secrets `DOCKERHUB_USERNAME` and `DOCKERHUB_TOKEN`.
+- `.github/workflows/main.yaml` does not run for main any more (`"!main"` in the branch list), because Argo CD deploys main. Pushing to main from two places would make them fight.
+- `project/argocd/application.yaml` is the Argo CD Application: path `.` (the root `kustomization.yaml`) of the branch main, destination namespace `project`, automatic sync with prune and self heal.
+- The Secret `todo-db-secret` is not in git and Argo CD does not touch it. In a new cluster it is made once by hand:
+
+        kubectl create namespace project
+        kubectl create secret generic todo-db-secret -n project --from-literal=POSTGRES_PASSWORD="$(openssl rand -hex 16)"
+
+### Set up
+
+Argo CD is installed as in exercise 4.7, then:
+
+    kubectl apply -f project/argocd/application.yaml
+    kubectl get applications -n argocd
+
+### Test
+
+- A change of the configuration: `replicas: 2` in `todo_backend/manifests/deployment.yaml`, commit and push. Argo CD scales the backend by itself, `kubectl get pods -n project -l app=todo-backend` shows two pods. Then it is changed back to 1.
+- A change of the code: the workflow builds the images, commits the new tags and Argo CD rolls them out. `kubectl get deployment todo-backend-dep -n project -o jsonpath='{.spec.template.spec.containers[0].image}'` shows the commit SHA as the tag.
+- A change made by hand is undone: `kubectl scale deployment todo-backend-dep -n project --replicas=3` is set back by Argo CD (self heal).
