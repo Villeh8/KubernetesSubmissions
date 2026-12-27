@@ -63,6 +63,13 @@ const renderPage = () => `<!DOCTYPE html>
       li { padding: 1rem; margin-bottom: 0.75rem; background: #fafafa; border-left: 4px solid #4caf50; border-radius: 4px; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.15); overflow-wrap: anywhere; }
       #break-button { margin-top: 1.5rem; padding: 0.4rem 0.9rem; font-size: 0.8rem; background: #e53935; }
       #break-button:hover { background: #c62828; }
+      li { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
+      .todo-text { min-width: 0; }
+      li.done { background: #eeeeee; border-left-color: #9e9e9e; color: #777; }
+      li.done .todo-text { text-decoration: line-through; }
+      .done-label { color: #2e7d32; font-weight: bold; white-space: nowrap; }
+      .mark-done { padding: 0.35rem 0.8rem; font-size: 0.8rem; white-space: nowrap; background: #1976d2; }
+      .mark-done:hover { background: #1565c0; }
     </style>
   </head>
   <body data-backend-url="${escapeAttribute(BACKEND_URL)}">
@@ -83,10 +90,48 @@ const renderPage = () => `<!DOCTYPE html>
       const list = document.getElementById('todo-list')
       const message = document.getElementById('message')
 
+      // PUT /todos/<id> with {"done": true}, then the list is loaded again
+      const markDone = async (id, button) => {
+        message.textContent = ''
+        button.disabled = true
+        try {
+          const response = await fetch(backendUrl + '/' + id, {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ done: true }),
+          })
+          if (!response.ok) {
+            const body = await response.json().catch(() => ({}))
+            throw new Error(body.error || 'The server answered with status ' + response.status)
+          }
+          await loadTodos()
+        } catch (err) {
+          button.disabled = false
+          message.textContent = 'Could not mark the todo as done: ' + err.message
+        }
+      }
+
       const render = (todos) => {
         list.replaceChildren(...todos.map((todo) => {
           const item = document.createElement('li')
-          item.textContent = todo.text
+          const text = document.createElement('span')
+          text.className = 'todo-text'
+          text.textContent = todo.text
+          item.append(text)
+          if (todo.done) {
+            item.classList.add('done')
+            const label = document.createElement('span')
+            label.className = 'done-label'
+            label.textContent = 'Done'
+            item.append(label)
+          } else {
+            const button = document.createElement('button')
+            button.type = 'button'
+            button.className = 'mark-done'
+            button.textContent = 'Mark done'
+            button.addEventListener('click', () => markDone(todo.id, button))
+            item.append(button)
+          }
           return item
         }))
       }

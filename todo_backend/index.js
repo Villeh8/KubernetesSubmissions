@@ -75,6 +75,9 @@ const waitForDatabase = async () => {
   while (!databaseReady) {
     try {
       await pool.query('CREATE TABLE IF NOT EXISTS todos (id integer GENERATED ALWAYS AS IDENTITY PRIMARY KEY, text text NOT NULL)')
+      // The column "done" came later (exercise 4.5), so a table that was made before it gets it here.
+      // The todos that exist are not done. Older versions of the backend keep working with the column.
+      await pool.query('ALTER TABLE todos ADD COLUMN IF NOT EXISTS done boolean NOT NULL DEFAULT false')
       databaseReady = true
       log('info', { msg: 'the database is ready' })
     } catch (err) {
@@ -127,7 +130,7 @@ const readBody = (req) =>
   })
 
 const getTodos = async () => {
-  const { rows } = await query('SELECT id, text FROM todos ORDER BY id')
+  const { rows } = await query('SELECT id, text, done FROM todos ORDER BY id')
   return rows
 }
 
@@ -161,7 +164,7 @@ const createTodo = async (req, info) => {
   }
 
   info.msg = 'todo not saved'
-  const { rows } = await query('INSERT INTO todos (text) VALUES ($1) RETURNING id, text', [text])
+  const { rows } = await query('INSERT INTO todos (text) VALUES ($1) RETURNING id, text, done', [text])
   return rows[0]
 }
 
@@ -174,6 +177,41 @@ const checkDatabase = async () => {
     throw new Error('the database is not ready yet')
   }
   await pool.query({ text: 'SELECT 1', query_timeout: HEALTH_QUERY_TIMEOUT_MS })
+}
+
+// PUT /todos/<id> with the body {"done": true} (or false) marks the todo as done (or not done)
+const TODO_URL = /^\/todos\/(\d+)$/
+const MAX_TODO_ID = 2147483647 // the id column is a 4-byte integer, a bigger id cannot exist
+
+const updateTodo = async (req, info, id) => {
+  info.todoId = id
+  if (id > MAX_TODO_ID) {
+    throw httpError(404, 'There is no todo with this id')
+  }
+
+  const body = await readBody(req)
+
+  let data
+  try {
+    data = JSON.parse(body)
+  } catch {
+    info.body = clip(body)
+    throw httpError(400, 'The body must be valid JSON')
+  }
+
+  if (typeof data?.done !== 'boolean') {
+    info.body = clip(body)
+    throw httpError(400, 'The field done must be true or false')
+  }
+  info.done = data.done
+
+  // Stays like this if the database fails
+  info.msg = 'todo not updated'
+  const { rows } = await query('UPDATE todos SET done = $2 WHERE id = $1 RETURNING id, text, done', [id, data.done])
+  if (rows.length === 0) {
+    throw httpError(404, 'There is no todo with this id')
+  }
+  return rows[0]
 }
 
 const server = http.createServer(async (req, res) => {
@@ -213,6 +251,11 @@ const server = http.createServer(async (req, res) => {
       info.msg = 'todo created'
       info.todoId = todo.id
       sendJson(res, 201, todo)
+    } else if (req.method === 'PUT' && TODO_URL.test(req.url)) {
+      info.msg = 'todo update rejected'
+      const todo = await updateTodo(req, info, Number(req.url.slice('/todos/'.length)))
+      info.msg = 'todo updated'
+      sendJson(res, 200, todo)
     } else {
       sendJson(res, 404, { error: 'Not found' })
     }
