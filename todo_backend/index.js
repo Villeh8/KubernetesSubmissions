@@ -165,7 +165,30 @@ const createTodo = async (req, info) => {
   return rows[0]
 }
 
+// Used by the readiness probe of Kubernetes: the backend is ready when the database answers.
+// It does not use query() on purpose, so a failing probe (every few seconds) does not fill the log.
+const HEALTH_QUERY_TIMEOUT_MS = 2500
+
+const checkDatabase = async () => {
+  if (!databaseReady) {
+    throw new Error('the database is not ready yet')
+  }
+  await pool.query({ text: 'SELECT 1', query_timeout: HEALTH_QUERY_TIMEOUT_MS })
+}
+
 const server = http.createServer(async (req, res) => {
+  // The readiness probe of Kubernetes. It comes before the request logging below,
+  // so the probe (every few seconds) does not write a line to the log.
+  if (req.url === '/healthz' && req.method === 'GET') {
+    try {
+      await checkDatabase()
+      sendJson(res, 200, { status: 'ok' })
+    } catch (err) {
+      sendJson(res, 503, { status: 'unhealthy', reason: err.message })
+    }
+    return
+  }
+
   const started = process.hrtime.bigint()
   const info = {}
 

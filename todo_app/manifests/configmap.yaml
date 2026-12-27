@@ -8,3 +8,4 @@ data:
   CACHE_SECONDS: "600"
   BACKEND_URL: /todos
   MAX_TODO_LENGTH: "140"
+  BACKEND_HEALTH_URL: "http://todo-backend-svc:2345/healthz"

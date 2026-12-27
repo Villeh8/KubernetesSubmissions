@@ -37,3 +37,11 @@ spec:
               value: todo-db-svc
             - name: POSTGRES_PORT
               value: "5432"
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: 3000
+            initialDelaySeconds: 5
+            periodSeconds: 5
+            timeoutSeconds: 5
+            failureThreshold: 3

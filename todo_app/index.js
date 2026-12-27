@@ -28,6 +28,8 @@ const IMAGE_URL = readText('IMAGE_URL')
 const CACHE_MS = readPositiveInt('CACHE_SECONDS') * 1000
 const BACKEND_URL = readText('BACKEND_URL')
 const MAX_TODO_LENGTH = readPositiveInt('MAX_TODO_LENGTH')
+// The address that tells if the backend (and so its database) works, for the readiness probe
+const BACKEND_HEALTH_URL = readText('BACKEND_HEALTH_URL')
 const ENABLE_SHUTDOWN = process.env.ENABLE_SHUTDOWN === 'true'
 
 if (problems.length > 0) {
@@ -59,6 +61,8 @@ const renderPage = () => `<!DOCTYPE html>
       #message { color: #c62828; min-height: 1.2rem; margin: 0 0 1rem; }
       ul { list-style: none; padding: 0; text-align: left; }
       li { padding: 1rem; margin-bottom: 0.75rem; background: #fafafa; border-left: 4px solid #4caf50; border-radius: 4px; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.15); overflow-wrap: anywhere; }
+      #break-button { margin-top: 1.5rem; padding: 0.4rem 0.9rem; font-size: 0.8rem; background: #e53935; }
+      #break-button:hover { background: #c62828; }
     </style>
   </head>
   <body data-backend-url="${escapeAttribute(BACKEND_URL)}">
@@ -71,6 +75,7 @@ const renderPage = () => `<!DOCTYPE html>
     <p id="message"></p>
     <h2>Todos</h2>
     <ul id="todo-list"></ul>
+    <button id="break-button" type="button">Break the app</button>
     <script>
       const backendUrl = document.body.dataset.backendUrl
       const form = document.getElementById('todo-form')
@@ -116,6 +121,12 @@ const renderPage = () => `<!DOCTYPE html>
 
       loadTodos().catch((err) => {
         message.textContent = 'Could not load the todos: ' + err.message
+      })
+
+      // For the exercise: the button makes the app unhealthy, so that Kubernetes restarts it
+      document.getElementById('break-button').addEventListener('click', async () => {
+        await fetch('/break', { method: 'POST' }).catch(() => {})
+        location.reload()
       })
     </script>
   </body>
@@ -171,7 +182,89 @@ const getImage = async () => {
   return fs.promises.readFile(IMAGE_FILE)
 }
 
+// Set to false by the "Break the app" button. /healthz then answers 500, and Kubernetes
+// restarts the container when its liveness probe has failed three times in a row.
+// The value is only in memory, so after the restart the app is healthy again.
+let isHealthy = true
+
+const sendJson = (res, status, body) => {
+  res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8' })
+  res.end(JSON.stringify(body))
+}
+
+// Used by the readiness probe: the app is ready when the backend answers its own health check,
+// and the backend answers 200 only when it has a working connection to the database
+const checkBackend = async () => {
+  let response
+  try {
+    response = await fetch(BACKEND_HEALTH_URL, { signal: AbortSignal.timeout(3000) })
+  } catch (err) {
+    throw new Error(`cannot reach ${BACKEND_HEALTH_URL}: ${err.cause?.code ?? err.message}`)
+  }
+  if (!response.ok) {
+    throw new Error(`${BACKEND_HEALTH_URL} answered with status ${response.status}`)
+  }
+}
+
+// The page of a broken app. It reloads itself, so it changes back when the app has been restarted.
+const failurePage = `<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta http-equiv="refresh" content="5">
+    <title>Todo App</title>
+    <style>
+      body { font-family: sans-serif; max-width: 600px; margin: 2rem auto; padding: 0 1rem; text-align: center; }
+      .failure { margin-top: 3rem; padding: 2rem; background: #ffe5e5; border: 1px solid #f5b5b5; border-radius: 8px; }
+      h1 { color: #b71c1c; }
+      p { color: #c62828; }
+    </style>
+  </head>
+  <body>
+    <div class="failure">
+      <h1>System Failure</h1>
+      <p>The Todo App is currently unhealthy. Please wait for recovery.</p>
+    </div>
+  </body>
+</html>
+`
+
 const server = http.createServer(async (req, res) => {
+  // Probes, the break button and the page of a broken app come first
+  if (req.method === 'GET' && req.url === '/healthz') {
+    // The liveness probe
+    if (isHealthy) {
+      sendJson(res, 200, { status: 'ok' })
+    } else {
+      sendJson(res, 500, { status: 'unhealthy' })
+    }
+    return
+  }
+  if (req.method === 'GET' && req.url === '/readyz') {
+    // The readiness probe
+    try {
+      await checkBackend()
+      sendJson(res, 200, { status: 'ok' })
+    } catch (err) {
+      sendJson(res, 503, { status: 'not ready', reason: err.message })
+    }
+    return
+  }
+  if (req.method === 'POST' && req.url === '/break') {
+    isHealthy = false
+    console.log('The app was broken with the button, the liveness probe will fail from now on')
+    sendJson(res, 200, { status: 'unhealthy' })
+    return
+  }
+  if (!isHealthy && req.method === 'GET' && req.url === '/') {
+    // Status 200 on purpose: the health check of the load balancer asks this path, and it would
+    // hide the page behind its own error. Kubernetes finds out about the failure from /healthz.
+    res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' })
+    res.end(failurePage)
+    return
+  }
+
   if (req.method === 'GET' && req.url === '/') {
     res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' })
     res.end(page)
