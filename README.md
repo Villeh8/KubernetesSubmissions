@@ -45,6 +45,7 @@
 
 ## Chapter 5
 - [4.1.](https://github.com/villeh8/KubernetesSubmissions/tree/4.1)
+- [4.2.](https://github.com/Villeh8/KubernetesSubmissions/tree/4.2)
 
 
 ## Exercise 3.5 – the project on GKE with Kustomize
@@ -218,3 +219,30 @@ but it is not restarted. The probe calls do not count as pings and are not writt
 
 When the database is not there, the Ping-pong pod shows 0/1 and the Log output pod shows 1/2 (it has two containers and only the reader has a probe).
 When the database is started, they become 1/1 and 2/2 by themselves.
+
+## Exercise 4.2 – probes and the break button
+
+The todo backend and the Todo App have endpoints that Kubernetes asks to find out if they work. The probes are in the Deployments in
+`todo_backend/manifests/` and `todo_app/manifests/`.
+
+| Container | Probe | Endpoint | Answers 200 when |
+|---|---|---|---|
+| todo-backend | readiness | `/healthz` | the database answers a `SELECT 1` |
+| todo-app | readiness | `/readyz` | the backend answers its `/healthz`, so the database works too |
+| todo-app | liveness | `/healthz` | the app has not been broken with the button |
+
+Without the database the backend is not ready, and then the Todo App is not ready either. When the database is started they become ready by
+themselves. The probe calls are not written to the log of the backend.
+
+The "Break the app" button at the bottom of the page sends `POST /break`. It sets a variable in the app, and from then on `/healthz`
+answers 500 and the page shows "System Failure". The liveness probe asks every 5 seconds, and when it has failed three times in a row
+Kubernetes restarts the container. The variable is only in memory, so the restarted app is healthy again, and the page reloads itself back to normal.
+The failure page is sent with status 200 on purpose: the health check of the load balancer asks `/` and would otherwise hide the page behind its own error.
+Anyone who can open the page can press the button, which is fine for this exercise.
+
+To try the probes:
+
+    kubectl scale statefulset todo-db-stset -n project --replicas=0
+    kubectl get po -n project -w
+    kubectl scale statefulset todo-db-stset -n project --replicas=1
+    kubectl describe pod -n project -l app=todo-app | grep -i liveness
