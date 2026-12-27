@@ -48,6 +48,7 @@
 - [4.2.](https://github.com/villeh8/KubernetesSubmissions/tree/4.2)
 - [4.3.](https://github.com/villeh8/KubernetesSubmissions/tree/4.3)
 - [4.4.](https://github.com/villeh8/KubernetesSubmissions/tree/4.4)
+- [4.5.](https://github.com/Villeh8/KubernetesSubmissions/tree/4.5)
 
 
 ## Exercise 3.5 – the project on GKE with Kustomize
@@ -297,3 +298,22 @@ With the limit 0.2, the analysis passed and the pods moved to the new image:
     NAME                             IMAGE
     ping-pong-dep-7d844fdb9d-fgjfw   villeh8/ping-pong:4.4
     ping-pong-dep-848fb5c49f-75wml   villeh8/ping-pong:4.1
+
+## Exercise 4.5 – the done field
+
+A todo can be marked as done. The backend (`todo_backend/index.js`) has a new endpoint:
+
+    PUT /todos/<id>
+    {"done": true}
+
+It answers 200 with the todo, 400 if the body is not valid JSON or `done` is not true or false, and 404 if there is no todo with that id.
+`GET /todos` and `POST /todos` have the field `done` now, and a new todo is not done.
+
+The column is added to the table when the backend starts (`ALTER TABLE todos ADD COLUMN IF NOT EXISTS done boolean NOT NULL DEFAULT false`),
+so the todos that already exist stay and are not done, and the backend pods of the old version keep working while the update is rolled out.
+In the page (`todo_app/index.js`) a todo that is not done has a "Mark done" button, which sends the PUT request. A done todo shows "Done"
+and its text is crossed out.
+
+To try it (the address of the Gateway is in `kubectl get gateway project-gateway -n project`):
+
+    curl -s -X PUT -H 'Content-Type: application/json' -d '{"done": true}' http://GATEWAY_ADDRESS/todos/1
