@@ -3,15 +3,13 @@
 - GET `/todos` returns the list of todos as JSON.
 - POST `/todos` creates a todo from the JSON body `{"text": "..."}` (1 to 140 characters) and returns it with status 201.
 
-The todos are kept in memory for now, so they are lost when the pod restarts.
-
 ## Database
 
 The todos are stored in Postgres, which runs as the StatefulSet `todo-db-stset` (one replica, its own volume through `volumeClaimTemplates`) behind the headless Service `todo-db-svc`. The backend creates its table itself and retries until the database is ready.
 
-The database password is not in git. Create the Secret once, before applying the manifests:
+The database password is not in git. Create the Secret once in both `staging` and `production` (shown here for `staging`):
 
-    kubectl create secret generic todo-db-secret -n project \
+    kubectl create secret generic todo-db-secret -n staging \
       --from-literal=POSTGRES_PASSWORD="$(openssl rand -hex 16)"
 
 ## Configuration
@@ -31,11 +29,7 @@ All settings are environment variables, and the app stops at startup if one is m
 
 ## Run
 
-    kubectl apply -f manifests/
-
-The Ingress sends `/todos` to this service. The page of the todo app calls it.
-
-Runs in the namespace `exercises` (or `project` for todo_app and todo_backend). Create the namespaces first: `kubectl apply -f ../namespaces/`.
+The manifests are in [KubernetesProjectConfig](https://github.com/Villeh8/KubernetesProjectConfig). Argo CD deploys them to the namespaces `staging` and `production`, where a Gateway routes `/` to the todo app and `/todos` to the todo backend.
 
 ## Logging
 

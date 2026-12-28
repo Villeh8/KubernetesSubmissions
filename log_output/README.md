@@ -11,9 +11,10 @@ Configuration comes from the ConfigMap `log-output-config` (`manifests/configmap
 
 ## Run
 
-    kubectl apply -f manifests/
+    kubectl apply -k manifests/
+    kubectl apply -f manifests/gateway.yaml -f manifests/route.yaml
 
-Then open http://localhost:8081/status (the Ingress is shared with ping-pong).
+The Gateway and the route are shared with Ping-pong. The page is at `/status` on the address of the Gateway.
 
 Logs: `kubectl logs deployment/log-output-dep -c writer`
 
